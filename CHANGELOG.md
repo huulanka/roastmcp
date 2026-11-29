@@ -1,3 +1,10 @@
+## [1.31.3](https://github.com/huulanka/roastmcp/compare/v1.31.2...v1.31.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* the bean cooling no longer starts at CHARGE, and DROP turns the air up ([#68](https://github.com/huulanka/roastmcp/issues/68)) ([0c9471a](https://github.com/huulanka/roastmcp/commit/0c9471aeb9cabf5d2742ec4e832d6e91c5472f2b))
+
 ## [1.31.2](https://github.com/huulanka/roastmcp/compare/v1.31.1...v1.31.2) (2026-11-29)
 
 
