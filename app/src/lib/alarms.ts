@@ -72,8 +72,8 @@ export const PATTERNS: { re: RegExp; key: string }[] = [
     key: "Not listening for first crack: {{why}}.",
   },
   {
-    re: /^DROP: burner off, bean cooling on\. AI \((?<holder>.+)\) handed control back to you\.$/,
-    key: "DROP: burner off, bean cooling on. AI ({{holder}}) handed control back to you.",
+    re: /^DROP: burner off, air high, bean cooling on\. AI \((?<holder>.+)\) handed control back to you\.$/,
+    key: "DROP: burner off, air high, bean cooling on. AI ({{holder}}) handed control back to you.",
   },
   {
     re: /^DROP at (?<target>\d+) °C expected within (?<s>\d+) s: bean cooling on\.$/,
@@ -198,8 +198,8 @@ export const STATIC_ALARMS = [
   "Emergency stop released by a person.",
   "AI released control - you have control.",
   "The recording ended - the autopilot is off.",
-  "DROP: burner off, bean cooling on. The autopilot is off.",
-  "DROP: burner off, bean cooling on.",
+  "DROP: burner off, air high, bean cooling on. The autopilot is off.",
+  "DROP: burner off, air high, bean cooling on.",
   "CHARGE taken back and the preheat cannot hold: burner off, air high, drum running.",
   "The microphone delivers only silence: allow RoastMCP to use the microphone in the system settings (Privacy & Security).",
 ];

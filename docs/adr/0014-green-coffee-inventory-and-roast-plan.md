@@ -78,7 +78,11 @@ more than 20 s apart it warns once ("Plan targets disagree: 203 °C at 9:45
 (DTR 12 %), DTR 19 % at 10:33 (about 208 °C). DROP follows the earlier.").
 The plan's `drop_by` says which ends the roast: `earlier` (the default: never
 darker than planned), `later`, `bt` or `dtr`. The bean cooling starts 30 s
-before that moment. The start dialog and the MCP tool `start_recording` offer
+before that moment. Without a first crack mark it goes by the drop
+temperature alone, and only after the turning point and 5 min after CHARGE
+(amended 2026-11-29: in TZUT-001 the probe read 201.9 °C at CHARGE, still
+the preheat's, against a drop target of 202.5 °C, and the cooling went on at
+once). The start dialog and the MCP tool `start_recording` offer
 the choice; the snapshot's `drop` carries both times.
 
 The first-crack expectation (ADR 0021 §7) changed the same day: it is the

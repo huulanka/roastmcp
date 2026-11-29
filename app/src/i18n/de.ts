@@ -647,8 +647,8 @@ export const de: Record<string, string> = {
   "Saved “{{title}}”.": "„{{title}}“ gespeichert.",
   "{{kind}} marked at {{at}}; it replaces the one detected at {{was}} (phases, DTR and the plan use the marked one).":
     "{{kind}} bei {{at}} markiert; ersetzt die erkannte Marke bei {{was}} (Phasen, DTR und Plan nutzen die markierte).",
-  "DROP: burner off, bean cooling on. AI ({{holder}}) handed control back to you.":
-    "DROP: Brenner aus, Bohnenkühlung an. Die KI ({{holder}}) hat dir die Kontrolle zurückgegeben.",
+  "DROP: burner off, air high, bean cooling on. AI ({{holder}}) handed control back to you.":
+    "DROP: Brenner aus, Luft hoch, Bohnenkühlung an. Die KI ({{holder}}) hat dir die Kontrolle zurückgegeben.",
   "DROP at {{target}} °C expected within {{s}} s: bean cooling on.":
     "DROP bei {{target}} °C in {{s}} s erwartet: Bohnenkühlung an.",
   "DROP at DTR {{dtr}} % expected within {{s}} s: bean cooling on.":
@@ -744,9 +744,9 @@ export const de: Record<string, string> = {
   "AI released control - you have control.": "Die KI hat abgegeben – du hast die Kontrolle.",
   "The recording ended - the autopilot is off.":
     "Die Aufzeichnung ist beendet – der Autopilot ist aus.",
-  "DROP: burner off, bean cooling on. The autopilot is off.":
-    "DROP: Brenner aus, Bohnenkühlung an. Der Autopilot ist aus.",
-  "DROP: burner off, bean cooling on.": "DROP: Brenner aus, Bohnenkühlung an.",
+  "DROP: burner off, air high, bean cooling on. The autopilot is off.":
+    "DROP: Brenner aus, Luft hoch, Bohnenkühlung an. Der Autopilot ist aus.",
+  "DROP: burner off, air high, bean cooling on.": "DROP: Brenner aus, Luft hoch, Bohnenkühlung an.",
   "Plan: the best tasted roast, {{roast}}.": "Plan: die am besten verkostete Röstung, {{roast}}.",
   "Your note for this roast": "Deine Notiz für diese Röstung",
   "Remove the note": "Notiz entfernen",
