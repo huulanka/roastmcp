@@ -1,3 +1,10 @@
+## [1.31.2](https://github.com/huulanka/roastmcp/compare/v1.31.1...v1.31.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* first crack is heard only from 175 °C, not from the pops of loading the beans ([#67](https://github.com/huulanka/roastmcp/issues/67)) ([9781354](https://github.com/huulanka/roastmcp/commit/97813547664ef9872b7bdb439e604634ba5b70da))
+
 ## [1.31.1](https://github.com/huulanka/roastmcp/compare/v1.31.0...v1.31.1) (2026-11-28)
 
 
