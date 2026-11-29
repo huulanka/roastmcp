@@ -381,6 +381,9 @@ struct StepValue {
 
 /// The bean cooling goes on this long before the planned DROP, s.
 const COOL_BEFORE_DROP_S: f64 = 30.0;
+/// Without a first crack mark, the bean cooling never goes on ahead of
+/// DROP before the turning point nor this long after CHARGE, s.
+const COOL_NOT_BEFORE_S: f64 = 300.0;
 
 // A detected CHARGE is checked against what beans do (ADR 0022). Opening the
 // drum during the preheat drops the probe too, by some 30 °C; beans take it
@@ -3055,10 +3058,13 @@ impl Engine {
         Ok(event)
     }
 
-    /// At DROP the beans are out: the burner goes off and the bean cooling on,
-    /// whoever was in control, and an AI hands control back to the person.
-    /// Both commands come from the safety layer, so they work without a lease
-    /// and do not count as the person taking over.
+    /// At DROP the beans are out: the burner goes off, the air goes to the
+    /// safe state's (high: it cools the drum and the beans on the tray) and
+    /// the bean cooling on, whoever was in control, and an AI hands control
+    /// back to the person. The commands come from the safety layer, so they
+    /// work without a lease and do not count as the person taking over.
+    /// (TZUT-001: the person asked for the fan at DROP, and the AI, which no
+    /// longer had a lease, could not raise it.)
     fn after_drop(&mut self) {
         let now = self.now();
         let holder = self.safety.status(now).lease_holder;
@@ -3068,6 +3074,23 @@ impl Engine {
             source: CommandSource::Safety,
             reason: Some("DROP: burner off".to_owned()),
         });
+        let safe_air = self.safety.config().safe_state.get(&Actuator::Air).copied();
+        let air = self
+            .safety
+            .status(now)
+            .actuators
+            .get(&Actuator::Air)
+            .copied();
+        if let Some(safe) = safe_air
+            && air.is_none_or(|a| a < safe)
+        {
+            self.command(CommandRequest {
+                actuator: Actuator::Air,
+                value: safe,
+                source: CommandSource::Safety,
+                reason: Some("DROP: air high".to_owned()),
+            });
+        }
         let cooling_on = self
             .safety
             .status(now)
@@ -3084,7 +3107,9 @@ impl Engine {
         }
         let autopilot = self.autopilot.is_some();
         if autopilot {
-            self.end_autopilot("DROP: burner off, bean cooling on. The autopilot is off.");
+            self.end_autopilot(
+                "DROP: burner off, air high, bean cooling on. The autopilot is off.",
+            );
         }
         if let Some(h) = holder.filter(|h| h != PREHEAT_HOLDER && h != AUTOPILOT_HOLDER) {
             self.safety.release_lease();
@@ -3092,13 +3117,13 @@ impl Engine {
             self.alarm(
                 "info",
                 "ai_control",
-                format!("DROP: burner off, bean cooling on. AI ({h}) handed control back to you."),
+                format!("DROP: burner off, air high, bean cooling on. AI ({h}) handed control back to you."),
             );
         } else if !autopilot {
             self.alarm(
                 "info",
                 "drop",
-                "DROP: burner off, bean cooling on.".to_owned(),
+                "DROP: burner off, air high, bean cooling on.".to_owned(),
             );
         }
     }
@@ -3179,6 +3204,15 @@ impl Engine {
                 }
             }),
             _ => {
+                // Without a first crack, only well into the roast: right
+                // after CHARGE the probe still reads the preheat, at or
+                // above the drop target (TZUT-001: 201.9 °C at CHARGE,
+                // target 202.5 °C, and the cooling went on at once).
+                let warmed_up = roast.event(EventKind::TurningPoint).is_some()
+                    && since.is_some_and(|s| s >= COOL_NOT_BEFORE_S);
+                if !warmed_up {
+                    return;
+                }
                 let target = roast.plan.as_ref().and_then(|p| p.drop_bt_c).or_else(|| {
                     self.reference
                         .as_ref()
@@ -3882,6 +3916,7 @@ mod tests {
             .unwrap();
         assert_eq!(actuator(&s, Actuator::Burner), Some(0.0));
         assert_eq!(actuator(&s, Actuator::Cooling), Some(100.0));
+        assert_eq!(actuator(&s, Actuator::Air), Some(100.0), "air high");
         assert_eq!(s.safety.lease_holder, None);
         assert!(!s.safety.ai_suspended, "handing back is not a takeover");
         assert!(
@@ -3925,6 +3960,27 @@ mod tests {
                 actuator(&e.snapshot(), Actuator::Cooling)
             })
         };
+        // TZUT-001: right after CHARGE the probe still reads the preheat,
+        // above the drop target: not the drop.
+        assert_ne!(cooling_at(206.0, -100.0).await.unwrap(), Some(100.0));
+        assert_ne!(cooling_at(206.0, 2.0).await.unwrap(), Some(100.0));
+        // Past the turning point, nine minutes in.
+        h.call(|e| {
+            let roast = e.roast.as_mut().unwrap();
+            for ev in &mut roast.events {
+                ev.t -= 540.0;
+            }
+            let charge = roast.charge_t().unwrap();
+            roast.events.push(RoastEvent {
+                t: charge + 70.0,
+                kind: EventKind::TurningPoint,
+                origin: EventOrigin::Auto,
+                bt: Some(98.0),
+            });
+            roast.events.sort_by(|a, b| a.t.total_cmp(&b.t));
+        })
+        .await
+        .unwrap();
         // 40 s away at 6 °C/min: not yet.
         assert_ne!(cooling_at(201.0, 6.0).await.unwrap(), Some(100.0));
         // 30 s away: on.
