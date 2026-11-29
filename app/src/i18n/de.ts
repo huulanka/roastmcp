@@ -832,8 +832,11 @@ export const de: Record<string, string> = {
   "When it hears a crack": "Wenn es einen Crack hört",
   "Mark it": "Markieren",
   "Only show": "Nur zeigen",
-  "First and second crack are marked when heard, between 170 and 205 °C after dry end. Your own mark always wins.":
-    "1. und 2. Crack werden markiert, sobald sie zu hören sind, zwischen 170 und 205 °C nach dem Trocknen. Deine eigene Marke gewinnt immer.",
+  "First and second crack are marked when heard, after dry end and between 175 and 205 °C. Your own mark always wins.":
+    "1. und 2. Crack werden markiert, sobald sie zu hören sind, nach dem Trocknen und zwischen 175 und 205 °C. Deine eigene Marke gewinnt immer.",
+  "From 175 °C": "Ab 175 °C",
+  "Microphone: listens for first crack after dry end, from 175 °C. Open the settings":
+    "Mikrofon: hört ab Trocknungsende und 175 °C auf den 1. Crack. Einstellungen öffnen",
   "The pops and the rate are shown; you mark the cracks yourself.":
     "Knacks und Rate werden gezeigt; die Cracks markierst du selbst.",
   "Nothing is heard.": "Es wird nichts gehört.",

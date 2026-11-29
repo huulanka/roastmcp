@@ -910,6 +910,8 @@ fn compact_status(seen: &mut Seen, s: &Value) -> Value {
             "mode": a.get("mode"),
             "crack_pops_20s": a.get("crack_20s"),
             "high_pops_10s": a.get("high_10s"),
+            "first_crack_listening": a.get("fc_listening"),
+            "first_crack_pops_20s": a.get("fc_pops_20s"),
         })),
         "first_crack_expected": s.get("first_crack"),
         "safety": {

@@ -31,7 +31,7 @@ pub(crate) struct Hearing {
     /// Recording clock at sound time 0.
     pub(crate) zero: Option<f64>,
     /// Sound time scale (the simulator's speed).
-    scale: f64,
+    pub(crate) scale: f64,
     pub(crate) sound: RoastSound,
     crack_db: Option<f32>,
     high_db: Option<f32>,
@@ -139,6 +139,13 @@ pub struct AudioStatus {
     pub(crate) crack_20s: usize,
     /// High-band pops in the last 10 s.
     high_10s: usize,
+    /// First crack start may be heard now: after CHARGE, three minutes, the
+    /// turning point and dry end, with the beans at 175 °C or more, inside
+    /// the window, and not yet marked.
+    pub(crate) fc_listening: bool,
+    /// Crack-band pops in the last 20 s that count toward first crack (those
+    /// since it may be heard); 0 while it may not.
+    pub(crate) fc_pops_20s: usize,
     crack_db: Option<f32>,
     high_db: Option<f32>,
     /// The device listens to a simulator.
@@ -169,6 +176,7 @@ struct WirePop {
 impl Engine {
     pub fn audio_status(&self) -> AudioStatus {
         let h = &self.hearing;
+        let ctx = self.crack_context();
         AudioStatus {
             mode: h.settings.mode,
             state: if h.settings.mode == AudioMode::Off {
@@ -181,6 +189,14 @@ impl Engine {
             error: h.error.clone(),
             crack_20s: h.logic.crack_rate(),
             high_10s: h.logic.high_rate(),
+            fc_listening: self.roast.is_some()
+                && h.capture.is_some()
+                && h.logic.listens_for_first_crack(self.t(), &ctx),
+            fc_pops_20s: if self.roast.is_some() {
+                h.logic.first_crack_rate(&ctx)
+            } else {
+                0
+            },
             crack_db: h.crack_db,
             high_db: h.high_db,
             simulated: h.synth.is_some(),
@@ -510,11 +526,20 @@ impl Engine {
         RoastContext {
             bt: self.last_bt,
             ror: self.last_ror,
-            listen_from: roast_audio::crack::listen_from(
-                ev(EventKind::Charge).map(|e| e.t),
-                ev(EventKind::TurningPoint).map(|e| e.t),
-                ev(EventKind::DryEnd).map(|e| e.t),
-            ),
+            listen_from: {
+                // Three minutes after CHARGE, the turning point and dry end,
+                // and from the first reading with the beans at 175 °C.
+                let from = roast_audio::crack::listen_from(
+                    ev(EventKind::Charge).map(|e| e.t),
+                    ev(EventKind::TurningPoint).map(|e| e.t),
+                    ev(EventKind::DryEnd).map(|e| e.t),
+                );
+                let i = from.map_or(0, |f| self.points.partition_point(|p| p.t < f));
+                roast_audio::crack::hot_enough_from(
+                    from,
+                    self.points[i..].iter().filter_map(|p| Some((p.t, p.bt?))),
+                )
+            },
             first_crack: ev(EventKind::FirstCrackStart).map(|e| (e.t, e.bt)),
             first_crack_end: ev(EventKind::FirstCrackEnd).is_some(),
             second_crack: ev(EventKind::SecondCrackStart).is_some(),
@@ -620,6 +645,7 @@ impl Engine {
         if self.updates.receiver_count() == 0 {
             return;
         }
+        let ctx = self.crack_context();
         let bytes: Vec<u8> = heard.columns.iter().flatten().copied().collect();
         let msg = serde_json::json!({
             "type": "audio",
@@ -633,6 +659,7 @@ impl Engine {
             "high_db": heard.high_db,
             "crack_20s": self.hearing.logic.crack_rate(),
             "high_10s": self.hearing.logic.high_rate(),
+            "fc_pops_20s": self.hearing.logic.first_crack_rate(&ctx),
         });
         let _ = self.updates.send(Arc::from(msg.to_string()));
     }

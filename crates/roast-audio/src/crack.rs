@@ -37,6 +37,11 @@ pub const SC_ABOVE_FC_C: f64 = 12.0;
 /// right after CHARGE the probe still reads the preheat's temperature, which
 /// lies inside the window, and the pops of loading the beans are many.
 pub const FC_MIN_AFTER_CHARGE_S: f64 = 180.0;
+/// First crack is never heard below this bean temperature, °C, whatever a
+/// lot's window says: the roaster's real first cracks came at 175 °C and
+/// above, and pops below it (the drum, a stone, the beans settling) are
+/// not first crack.
+pub const FC_MIN_BT_C: f64 = 175.0;
 
 /// From when first crack may be heard (recording clock): three minutes after
 /// CHARGE, and not before the turning point or dry end when they are known.
@@ -53,6 +58,23 @@ pub fn listen_from(
             .max(turning_point.unwrap_or(c))
             .max(dry_end.unwrap_or(c)),
     )
+}
+
+/// From when first crack may be heard once the beans are hot enough: the
+/// first reading at or after `from` (see [`listen_from`]) with the bean
+/// temperature at [`FC_MIN_BT_C`] or more. `curve` is `(t, bt)` in time
+/// order. `None` while the beans are colder: pops before do not count, so
+/// a series cannot begin with the pops of the drying phase.
+#[must_use]
+pub fn hot_enough_from(
+    from: Option<f64>,
+    curve: impl IntoIterator<Item = (f64, f64)>,
+) -> Option<f64> {
+    let from = from?;
+    curve
+        .into_iter()
+        .find(|&(t, bt)| t >= from && bt >= FC_MIN_BT_C)
+        .map(|(t, _)| t)
 }
 
 /// What the roast looks like when pops come in. Times are on the recording
@@ -175,6 +197,28 @@ impl CrackLogic {
         self.crack.len()
     }
 
+    /// Crack-band pops within the last 20 s that count toward first crack:
+    /// those since it may be heard. 0 before, and once first crack is
+    /// marked or may no longer be heard.
+    #[must_use]
+    pub fn first_crack_rate(&self, ctx: &RoastContext) -> usize {
+        match ctx.listen_from {
+            Some(after) if self.may_hear_first_crack(ctx) => {
+                self.crack.iter().filter(|&&t| t >= after).count()
+            }
+            _ => 0,
+        }
+    }
+
+    /// Whether first crack start may be heard now (recording clock `now`):
+    /// after CHARGE, three minutes, the turning point and dry end, with the
+    /// beans hot enough and inside the window, rising, not yet marked and
+    /// not undone.
+    #[must_use]
+    pub fn listens_for_first_crack(&self, now: f64, ctx: &RoastContext) -> bool {
+        self.may_hear_first_crack(ctx) && ctx.listen_from.is_some_and(|from| now >= from)
+    }
+
     /// High-band pops within the last 10 s.
     #[must_use]
     pub fn high_rate(&self) -> usize {
@@ -272,7 +316,7 @@ impl CrackLogic {
             && !self.suppressed.contains(&EventKind::FirstCrackStart)
             && ctx
                 .bt
-                .is_some_and(|bt| bt >= ctx.window.0 && bt <= ctx.window.1)
+                .is_some_and(|bt| bt >= ctx.window.0.max(FC_MIN_BT_C) && bt <= ctx.window.1)
     }
 
     /// The series often begins with a few single pops: reach back to them.
@@ -448,6 +492,55 @@ mod tests {
             listen_from(Some(200.0), Some(270.0), Some(330.0)),
             Some(380.0)
         );
+    }
+
+    #[test]
+    fn below_175_c_nothing_is_heard_even_when_the_window_starts_lower() {
+        // A lot's window reaches down to 170 °C; the beans are at 172 °C.
+        let pops = [460.0, 462.0, 464.0, 466.0, 468.0, 470.0];
+        let mut l = CrackLogic::new(Sensitivity::Normal);
+        let cold = ctx(172.0);
+        assert!(
+            pops.iter()
+                .all(|&t| l.pop(pop(t, Band::Crack), &cold).is_none())
+        );
+        assert_eq!(l.first_crack_rate(&cold), 0);
+        assert!(!l.listens_for_first_crack(470.0, &cold));
+        let warm = ctx(FC_MIN_BT_C);
+        assert_eq!(l.first_crack_rate(&warm), 6);
+        assert!(l.listens_for_first_crack(470.0, &warm));
+    }
+
+    #[test]
+    fn it_listens_only_from_the_first_reading_hot_enough() {
+        let curve = [
+            (200.0, 201.0),
+            (300.0, 150.0),
+            (420.0, 174.9),
+            (430.0, 175.2),
+        ];
+        // Right after CHARGE the probe still reads the preheat: not counted.
+        assert_eq!(hot_enough_from(Some(380.0), curve), Some(430.0));
+        assert_eq!(hot_enough_from(Some(440.0), curve), None, "not yet");
+        assert_eq!(hot_enough_from(None, curve), None, "before CHARGE");
+    }
+
+    #[test]
+    fn the_rate_toward_first_crack_leaves_out_the_pops_before_it_may_listen() {
+        // TZUT-001: at CHARGE the loading pops filled the app's pop bars as
+        // if first crack were near.
+        let mut l = CrackLogic::new(Sensitivity::Normal);
+        let charge = RoastContext {
+            listen_from: listen_from(Some(20.0), None, None),
+            ror: None,
+            ..ctx(201.0)
+        };
+        for i in 0..12 {
+            let _ = l.pop(pop(15.0 + f64::from(i), Band::Crack), &charge);
+        }
+        assert_eq!(l.crack_rate(), 12, "the microphone hears them");
+        assert_eq!(l.first_crack_rate(&charge), 0, "they do not count");
+        assert!(!l.listens_for_first_crack(27.0, &charge));
     }
 
     #[test]
