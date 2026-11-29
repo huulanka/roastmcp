@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select.tsx";
 import { EVENT_NAME } from "@/lib/chartData.ts";
-import { FC_POPS, micLook, type HeardBanner } from "@/lib/hearing.ts";
+import { FC_POPS, firstCrackPops, micLook, type HeardBanner } from "@/lib/hearing.ts";
 import { formatClock, formatNumber } from "@/lib/units.ts";
 import { cn } from "@/lib/utils.ts";
 import { attempt, markEvent } from "@/state/actions.ts";
@@ -61,12 +61,16 @@ export function MicPill({
   const { t } = useTranslation();
   const audio = snapshot.audio;
   const look = micLook(audio, snapshot.events);
-  const n = audio?.crack_20s ?? 0;
+  // Only pops that count toward first crack fill the bars: at CHARGE the
+  // pops of loading the beans are no sign of it.
+  const fc = firstCrackPops(audio, snapshot.events);
+  const n = fc ?? 0;
+  const waits = fc === null && !snapshot.events.some((e) => e.kind === "first_crack_start");
   const text = {
     off: t("Microphone off"),
     idle: t("Listens while recording"),
     starting: t("Microphone…"),
-    listening: n > 0 ? t("{{n}} pops", { n }) : t("Listening"),
+    listening: waits ? t("From 175 °C") : n > 0 ? t("{{n}} pops", { n }) : t("Listening"),
     heard: t("First crack"),
     problem: audio?.state === "silent" ? t("Microphone silent") : t("Microphone error"),
   }[look];
@@ -74,7 +78,9 @@ export function MicPill({
     off: t("Microphone off: open the settings"),
     idle: t("Microphone: listens while recording. Open the settings"),
     starting: t("Microphone starting. Open the settings"),
-    listening: t("Microphone: {{n}} pops in 20 s. Open the settings", { n }),
+    listening: waits
+      ? t("Microphone: listens for first crack after dry end, from 175 °C. Open the settings")
+      : t("Microphone: {{n}} pops in 20 s. Open the settings", { n }),
     heard: t("Microphone: first crack heard. Open the settings"),
     problem: t("Microphone: {{text}}. Open the settings", { text }),
   }[look];
@@ -93,8 +99,11 @@ export function MicPill({
     >
       {look === "off" ? <MicOff className="size-4" /> : <Mic className="size-4" />}
       <span>{text}</span>
-      {(look === "listening" || look === "heard") && (
-        <PopBars count={Math.min(n, FC_POPS)} lit={look === "heard"} />
+      {((look === "listening" && fc !== null) || look === "heard") && (
+        <PopBars
+          count={Math.min(look === "heard" ? (audio?.crack_20s ?? 0) : n, FC_POPS)}
+          lit={look === "heard"}
+        />
       )}
     </Button>
   );
@@ -239,7 +248,7 @@ function MicForm({ view, onView }: { view: AudioView; onView: (v: AudioView) => 
         <p className="text-[13px] text-muted-foreground">
           {s.mode === "mark"
             ? t(
-                "First and second crack are marked when heard, between 170 and 205 °C after dry end. Your own mark always wins.",
+                "First and second crack are marked when heard, after dry end and between 175 and 205 °C. Your own mark always wins.",
               )
             : s.mode === "show"
               ? t("The pops and the rate are shown; you mark the cracks yourself.")

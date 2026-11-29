@@ -147,6 +147,8 @@ interface Snapshot {
     device: string | null; rate: number | null; error: string | null;
     crack_20s: number;                   // crack-band pops (0.4–4 kHz) in the last 20 s
     high_10s: number;                    // high-band pops (6–16 kHz) in the last 10 s
+    fc_listening: boolean;               // first crack start may be heard now (after dry end, from 175 °C, not yet marked)
+    fc_pops_20s: number;                 // crack-band pops in the last 20 s that count toward first crack
     crack_db: number | null; high_db: number | null; // band levels now, dBFS
     simulated: boolean;                  // the simulator's synthetic roaster, not a microphone
     heard: { kind: EventKind; t: number; bt: number | null; pops: number }[];
@@ -262,7 +264,7 @@ The server sends JSON text messages:
 - `{ "type": "reset" }`: the curve started over (recording started or
   stopped): fetch `/api/live` again.
 - `{ "type": "audio", t, columns, bands, per_s, spectrum, pops, crack_db,
-  high_db, crack_20s, high_10s }`: ten times a second while listening.
+  high_db, crack_20s, high_10s, fc_pops_20s }`: ten times a second while listening.
   `spectrum` is base64 of `columns × bands` bytes: new spectrogram columns,
   each `bands` (64) levels log-spaced from 100 Hz to 16 kHz, 0 = −120 dBFS,
   255 = −30 dBFS; `per_s` columns make one second of roast time. `pops` are

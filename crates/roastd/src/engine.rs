@@ -3514,6 +3514,27 @@ mod tests {
         assert!((fc.bt - 197.0).abs() < 1e-9);
     }
 
+    /// The live curve says the beans were at 150 °C before recording time
+    /// `at` and at 193 °C from it: first crack may be heard from `at`.
+    fn beans_hot_from(e: &mut Engine, at: f64) {
+        for p in &mut e.points {
+            if p.t < at {
+                p.bt = Some(150.0);
+            }
+        }
+        let i = e.points.partition_point(|p| p.t < at);
+        e.points.insert(
+            i,
+            Point {
+                t: at,
+                bt: Some(193.0),
+                et: None,
+                ror: Some(8.0),
+                actuators: ActuatorValues::new(),
+            },
+        );
+    }
+
     /// Pops at these sound times, the last chunk ending at `end_s`.
     fn chunk(times: &[f64], end_s: f64) -> crate::audio::AudioEvent {
         crate::audio::AudioEvent::Chunk {
@@ -3555,12 +3576,16 @@ mod tests {
                 .find(|e| e.kind == EventKind::FirstCrackStart)
                 .cloned()
         };
-        // Too cold: the pops are counted, nothing is marked.
+        // Too cold: the pops are counted, but not toward first crack, and
+        // nothing is marked.
         let s = h
             .call(|e| {
                 e.stop_hearing();
                 e.hearing.zero = None;
                 e.last_bt = Some(150.0);
+                for p in &mut e.points {
+                    p.bt = Some(150.0);
+                }
                 e.on_audio(chunk(&[0.1, 0.2, 0.3, 0.4, 0.5, 0.6], 0.7));
                 e.snapshot()
             })
@@ -3568,13 +3593,31 @@ mod tests {
             .unwrap();
         assert!(heard(&s).is_none());
         assert_eq!(s.audio.crack_20s, 6);
+        assert_eq!(s.audio.fc_pops_20s, 0);
+        assert!(!s.audio.fc_listening);
 
-        // In the window: marked at the first pop of the series.
+        // Hot enough from 0.75 s of sound: the cold pops do not count, the
+        // five after it are first crack, marked at the first of them.
         let s = h
             .call(|e| {
+                let zero = e.hearing.zero.unwrap();
+                let scale = e.hearing.scale;
+                beans_hot_from(e, zero + 0.75 * scale);
                 e.last_bt = Some(193.0);
                 e.last_ror = Some(8.0);
-                e.on_audio(chunk(&[0.8], 0.9));
+                e.on_audio(chunk(&[0.8, 0.85], 0.9));
+                let waiting = e.audio_status();
+                assert_eq!(waiting.fc_pops_20s, 2);
+                e.on_audio(chunk(&[0.95, 1.0, 1.05], 1.1));
+                assert_eq!(
+                    e.roast
+                        .as_ref()
+                        .unwrap()
+                        .event(EventKind::FirstCrackStart)
+                        .unwrap()
+                        .t,
+                    zero + 0.8 * scale
+                );
                 e.snapshot()
             })
             .await
@@ -3583,7 +3626,7 @@ mod tests {
         assert_eq!(fc.origin, EventOrigin::Detector);
         assert!(s.alarms.iter().any(|a| a.kind == "crack_heard"));
         let live = h.call(|e| e.live()).await.unwrap();
-        assert_eq!(live.pops.len(), 7);
+        assert_eq!(live.pops.len(), 11);
 
         // The person's mark replaces it and says so.
         let s = h
@@ -3606,7 +3649,7 @@ mod tests {
         let s = h
             .call(|e| {
                 e.unmark_event(EventKind::FirstCrackStart).unwrap();
-                e.on_audio(chunk(&[1.0, 1.1, 1.2, 1.3, 1.4, 1.5], 1.6));
+                e.on_audio(chunk(&[1.2, 1.3, 1.4, 1.5, 1.6, 1.7], 1.8));
                 e.snapshot()
             })
             .await
@@ -3621,7 +3664,7 @@ mod tests {
             })
             .await
             .unwrap();
-        assert_eq!(saved.sound.unwrap().pops.len(), 13);
+        assert_eq!(saved.sound.unwrap().pops.len(), 17);
     }
 
     #[tokio::test]
@@ -3691,7 +3734,10 @@ mod tests {
                 e.hearing.zero = None;
                 e.last_bt = Some(193.0);
                 e.last_ror = Some(8.0);
-                for i in 0..10 {
+                e.on_audio(frame(0));
+                let zero = e.hearing.zero.unwrap();
+                beans_hot_from(e, zero);
+                for i in 1..10 {
                     e.on_audio(frame(i));
                 }
                 e.snapshot()

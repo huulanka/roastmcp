@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { AudioStatus, RoastEvent } from "@/api/types.ts";
-import { freqPos, heardBanner, heardVsMarked, micLook, popsWithin } from "@/lib/hearing.ts";
+import {
+  firstCrackPops,
+  freqPos,
+  heardBanner,
+  heardVsMarked,
+  micLook,
+  popsWithin,
+} from "@/lib/hearing.ts";
 
 const audio = (patch: Partial<AudioStatus> = {}): AudioStatus => ({
   mode: "mark",
@@ -78,6 +85,17 @@ describe("hearing helpers", () => {
     expect(micLook(audio({ state: "idle" }), [])).toBe("idle");
     expect(micLook(audio(), [ev("first_crack_start", 1, "detector")])).toBe("heard");
     expect(micLook(audio(), [ev("first_crack_start", 1, "human")])).toBe("listening");
+  });
+
+  it("fills the bars only with pops that count toward first crack", () => {
+    // TZUT-001: at CHARGE the pops of loading the beans filled the bars.
+    const charge = audio({ crack_20s: 12, fc_listening: false, fc_pops_20s: 0 });
+    expect(firstCrackPops(charge, [])).toBeNull();
+    const near = audio({ crack_20s: 6, fc_listening: true, fc_pops_20s: 3 });
+    expect(firstCrackPops(near, [])).toBe(3);
+    expect(firstCrackPops(near, [ev("first_crack_start", 500, "human")])).toBeNull();
+    // An older daemon without the fields: all pops, as before.
+    expect(firstCrackPops(audio({ crack_20s: 4 }), [])).toBe(4);
   });
 
   it("places frequencies on the log axis", () => {

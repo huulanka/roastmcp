@@ -174,10 +174,18 @@ fn context(
         ror: bt_at(t)
             .zip(bt_at(t - 20.0))
             .map(|(now, then)| (now - then) * 3.0),
-        listen_from: crate::crack::listen_from(
-            before(EventKind::Charge),
-            before(EventKind::TurningPoint),
-            before(EventKind::DryEnd),
+        // As live: only readings up to now, the first one hot enough.
+        listen_from: crate::crack::hot_enough_from(
+            crate::crack::listen_from(
+                before(EventKind::Charge),
+                before(EventKind::TurningPoint),
+                before(EventKind::DryEnd),
+            ),
+            roast
+                .samples
+                .iter()
+                .take_while(|x| x.t <= t)
+                .filter_map(|x| Some((x.t, x.bt?))),
         ),
         first_crack: fc.map(|f| (f, bt_at(f))),
         first_crack_end: own(EventKind::FirstCrackEnd).is_some(),

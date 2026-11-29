@@ -317,7 +317,8 @@ captures a microphone (`cpal`) in the daemon at the device's native rate
 0.4–4 kHz for first crack and 6–16 kHz for second crack. A pop is a flux peak
 far above the band's noise of the last seconds. First crack is at least five
 pops within 20 s, placed at the first pop of the series, believed only after
-dry end and between 170 and 205 °C (narrower for a lot with three roasts);
+dry end, from the first reading at 175 °C and up to 205 °C (narrower for a
+lot with marked first cracks; never below 175 °C);
 second crack is a dense series in the high band after first crack. A heard
 crack becomes an event with origin `detector`; a person's mark replaces it.
 The app shows the pops under the curve and a live spectrogram. Without a

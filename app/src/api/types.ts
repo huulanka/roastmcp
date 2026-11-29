@@ -459,6 +459,10 @@ export interface AudioStatus {
   crack_20s: number;
   /** High-band pops in the last 10 s. */
   high_10s: number;
+  /** First crack start may be heard now: after dry end, with the beans at 175 °C or more, not yet marked. */
+  fc_listening?: boolean;
+  /** Crack-band pops in the last 20 s that count toward first crack; 0 while it may not be heard. */
+  fc_pops_20s?: number;
   crack_db: number | null;
   high_db: number | null;
   simulated: boolean;
@@ -508,6 +512,8 @@ export interface AudioFrame {
   high_db: number | null;
   crack_20s: number;
   high_10s: number;
+  /** Crack-band pops in the last 20 s that count toward first crack. */
+  fc_pops_20s?: number;
 }
 export interface RoastSummary {
   id: string;

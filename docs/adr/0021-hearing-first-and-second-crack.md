@@ -76,7 +76,11 @@ A single pop says little; the rate says a lot.
   rising. (Amended 2026-11-18: in BRYB-003 and the false start before it,
   the probe still read the preheat's 200 °C right after CHARGE, inside the
   window, and the rule placed first crack on the pops of loading the beans,
-  39 s before CHARGE.)
+  39 s before CHARGE.) It is also never believed below **175 °C**, and only
+  pops from the first reading at 175 °C on count toward the series
+  (amended 2026-11-29: a lot's window could reach down to 170 °C, and the
+  person's rule is "first crack only after dry end and from about 175 °C";
+  the roaster's real first cracks came at 175 °C and above).
 - **First crack end**: after first crack, the last pop before 30 s without
   a crack-band pop; marked once the 30 s have passed. The pops are counted
   from the first crack that is marked now: an undone or moved start leaves
@@ -87,7 +91,8 @@ A single pop says little; the rate says a lot.
 - Nothing is heard outside a recording.
 
 ### 4. The temperature window
-First crack is believed between **170 and 205 °C**. Once a green coffee lot
+First crack is believed between **170 and 205 °C**, and never below the
+floor of 175 °C from §3. Once a green coffee lot
 has a first crack a person marked, the window narrows around the lot's
 **median**: ± 10 °C from one such mark, ± 8 °C from two or more, never
 outside 170–205 (amended 2026-11-18; before, the mean of three roasts ± 12 °C,
@@ -139,7 +144,11 @@ carries the temperature, the window and what it is based on.
 
 ### 8. What is shown
 - A microphone pill above the curve: listening, the pops of the last 20 s,
-  or why it does not listen (off, no permission, no device).
+  or why it does not listen (off, no permission, no device). Its bars fill
+  only with the pops that count toward first crack (`fc_pops_20s`); before
+  first crack may be heard it says "From 175 °C" and shows no bars
+  (amended 2026-11-29: in TZUT-001 the pops of loading the beans filled the
+  bars right at CHARGE, which looked like first crack being detected).
 - A strip of pops under the curve, with the series that made the mark.
 - A **sound view** to watch along: the live spectrogram of the last 60 s on
   a logarithmic axis 100 Hz–16 kHz, the two bands shaded, pops as bright

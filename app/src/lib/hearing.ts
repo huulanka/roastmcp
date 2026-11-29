@@ -85,6 +85,21 @@ export function micLook(audio: AudioStatus | undefined, events: Snapshot["events
   return "listening";
 }
 
+/**
+ * The pops that count toward first crack, for the pill's bars; `null` while
+ * first crack is not listened for (before dry end and 175 °C, or once it is
+ * marked). A daemon without these fields counts all pops, as before.
+ */
+export function firstCrackPops(
+  audio: AudioStatus | undefined,
+  events: Snapshot["events"],
+): number | null {
+  if (!audio) return null;
+  if (events.some((e) => e.kind === "first_crack_start")) return null;
+  if (audio.fc_listening === undefined) return audio.crack_20s;
+  return audio.fc_listening ? (audio.fc_pops_20s ?? 0) : null;
+}
+
 /** y of a frequency on the spectrogram's log axis, 0 (100 Hz) … 1 (16 kHz). */
 export function freqPos(hz: number): number {
   return Math.log(hz / 100) / Math.log(16000 / 100);
