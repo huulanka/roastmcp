@@ -1,3 +1,10 @@
+# [1.33.0](https://github.com/huulanka/roastmcp/compare/v1.32.1...v1.33.0) (2026-12-12)
+
+
+### Features
+
+* a dashboard with key figures and charts of the roasts ([#80](https://github.com/huulanka/roastmcp/issues/80)) ([bf4d4bf](https://github.com/huulanka/roastmcp/commit/bf4d4bfee0cd842818cd5cf3abadff44ed20dde3))
+
 ## [1.32.1](https://github.com/huulanka/roastmcp/compare/v1.32.0...v1.32.1) (2026-12-12)
 
 
