@@ -1130,6 +1130,23 @@ impl Engine {
             };
             self.end_preheat(&message);
         }
+        // A profile is the plan but nobody runs it: the burner stays where it
+        // is. TZUT-002 lost the start of the roast to this, unnoticed.
+        if self.autopilot.is_none()
+            && self
+                .reference
+                .as_ref()
+                .is_some_and(|r| r.kind == ReferenceKind::Profile)
+            && self.safety.status(now).lease_holder.is_none()
+        {
+            self.alarm(
+                "warning",
+                "autopilot_off_at_charge",
+                "CHARGE without the autopilot: the plan is a profile, but nothing sets its \
+                 steps. Switch the autopilot on, or run the burner yourself."
+                    .to_owned(),
+            );
+        }
         self.autopilot_lease();
         self.run_recipe();
     }
@@ -4095,6 +4112,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn charge_without_the_autopilot_on_a_profile_plan_is_warned_about() {
+        // TZUT-002: the autopilot was switched on 35 s after CHARGE and the
+        // start of the roast ran without the recipe's first step.
+        let dir = tempfile::tempdir().unwrap();
+        let h = simulator(dir.path()).await;
+        let s = h
+            .call(|e| {
+                with_profile(e);
+                e.start_preheat(200.0, Some(20.0)).unwrap();
+                e.mark_event(EventKind::Charge, EventOrigin::Human).unwrap();
+                e.snapshot()
+            })
+            .await
+            .unwrap();
+        assert!(
+            s.alarms.iter().any(|a| a.severity == "warning"
+                && a.message.starts_with("CHARGE without the autopilot")),
+            "{:?}",
+            s.alarms
+        );
+        // With the autopilot armed there is nothing to warn about.
+        let dir = tempfile::tempdir().unwrap();
+        let h = simulator(dir.path()).await;
+        let s = h
+            .call(|e| {
+                with_profile(e);
+                e.start_preheat(200.0, Some(20.0)).unwrap();
+                e.start_autopilot().unwrap();
+                e.mark_event(EventKind::Charge, EventOrigin::Human).unwrap();
+                e.snapshot()
+            })
+            .await
+            .unwrap();
+        assert!(
+            !s.alarms
+                .iter()
+                .any(|a| a.message.starts_with("CHARGE without the autopilot")),
+            "{:?}",
+            s.alarms
+        );
+    }
+
+    #[tokio::test]
     async fn the_preheat_keeps_deciding_and_its_lease_after_a_recording_starts() {
         // BRYB-003: the recording started after an 8.5 min preheat. The curve's
         // time began at 0 again, the preheat took every new reading for an
@@ -4341,7 +4401,7 @@ mod tests {
         assert!(s.recipe.as_ref().unwrap().automatic);
         assert_eq!(actuator(&s, Actuator::Burner), Some(85.0));
 
-        // Five minutes in, 8 °C below the plan and no faster than it, for
+        // Five minutes in, 8 °C below the plan and 2 °C/min slower than it, for
         // three readings: one correction of five points. The recipe's later
         // step is tied to first crack and keeps its value.
         let s = h
@@ -4355,7 +4415,9 @@ mod tests {
                 let since = e.since_charge().unwrap();
                 let (plan_bt, plan_ror) = e.reference.as_ref().unwrap().at(since);
                 e.last_bt = Some(plan_bt.unwrap() - 8.0);
-                e.last_ror = plan_ror;
+                // Slower than the plan: with the plan's rate of rise it would
+                // catch up by itself and the trim leaves it alone.
+                e.last_ror = plan_ror.map(|r| r - 2.0);
                 e.burner_changed_at = Some(e.latest_t() - 100.0);
                 // The safety layer paces automatic raises.
                 e.safety.allow_charge_jump(e.now());
