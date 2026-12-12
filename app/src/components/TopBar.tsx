@@ -438,7 +438,7 @@ export function TopBar({
         </div>
       </div>
       <nav aria-label={t("Screens")} className="flex gap-1 rounded-lg bg-segment-track p-1">
-        {(["roast", "inventory", "archive", "profiles", "care"] as const).map((s) => (
+        {(["roast", "inventory", "archive", "dashboard", "profiles", "care"] as const).map((s) => (
           <button
             key={s}
             type="button"
@@ -457,9 +457,11 @@ export function TopBar({
                 ? t("Inventory")
                 : s === "archive"
                   ? t("Roasts")
-                  : s === "profiles"
-                    ? t("Profiles")
-                    : t("Care")}
+                  : s === "dashboard"
+                    ? t("Dashboard")
+                    : s === "profiles"
+                      ? t("Profiles")
+                      : t("Care")}
             {s === "care" && careDue > 0 && (
               <span
                 aria-label={careDue === 1 ? t("1 task due") : t("{{n}} tasks due", { n: careDue })}
