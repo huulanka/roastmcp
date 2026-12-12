@@ -1,3 +1,10 @@
+## [1.32.1](https://github.com/huulanka/roastmcp/compare/v1.32.0...v1.32.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* the autopilot guards against a crash of the rate of rise after first crack and warns at CHARGE without it ([#79](https://github.com/huulanka/roastmcp/issues/79)) ([bd5e199](https://github.com/huulanka/roastmcp/commit/bd5e1992a591aadf041fc0c7c484f30132d8029a))
+
 # [1.32.0](https://github.com/huulanka/roastmcp/compare/v1.31.3...v1.32.0) (2026-12-12)
 
 
