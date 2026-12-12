@@ -78,6 +78,33 @@ pub struct TrimTuning {
     /// How much the rate of rise changes per burner point with beans in the
     /// drum, °C/min per %.
     pub ror_per_pct: f64,
+    /// Heat is only added for a roast behind the plan when its rate of rise
+    /// is also this far below the plan's, °C/min. The goal is a falling rate
+    /// of rise, not the plan's exact curve: a bean temperature a little behind
+    /// with a rate of rise on the plan catches up by itself (TZUT-003: a +5 %
+    /// at 6:15 that was not needed).
+    pub raise_needs_ror_below: f64,
+    /// Crash guard after first crack: a rate of rise below this, °C/min, gets
+    /// heat at once, whatever the plan says.
+    pub crash_floor_ror: f64,
+    /// … and so does one that fell by this much, °C/min, within
+    /// `crash_window_s` while below `crash_arm_ror` (TZUT-003: 9.3 to 4 in
+    /// 80 s).
+    pub crash_fall: f64,
+    /// Window of the fall, s.
+    pub crash_window_s: f64,
+    /// The fast fall only counts below this rate of rise, °C/min.
+    pub crash_arm_ror: f64,
+    /// Burner points per crash correction.
+    pub crash_step: f64,
+    /// Wait after any burner change before a crash correction, s (shorter
+    /// than the normal one: the rate of rise is falling now).
+    pub crash_settle_s: f64,
+    /// Wait after a crash correction before the next, s.
+    pub crash_wait_s: f64,
+    /// After first crack no heat is taken away while the rate of rise is
+    /// below the crash floor plus this, °C/min.
+    pub cut_margin_ror: f64,
 }
 
 impl Default for TrimTuning {
@@ -104,6 +131,15 @@ impl Default for TrimTuning {
             start_s: 150.0,
             min_burner: 10.0,
             ror_per_pct: 0.25,
+            raise_needs_ror_below: 0.5,
+            crash_floor_ror: 4.0,
+            crash_fall: 2.0,
+            crash_window_s: 30.0,
+            crash_arm_ror: 6.0,
+            crash_step: 5.0,
+            crash_settle_s: 8.0,
+            crash_wait_s: 25.0,
+            cut_margin_ror: 1.5,
         }
     }
 }
@@ -152,6 +188,12 @@ pub enum TrimHold {
     /// It would correct, but is as far from the recipe as it may go (or at
     /// the end of the burner's range).
     AtLimit,
+    /// Behind the plan, but the rate of rise is on it: that catches up by
+    /// itself.
+    RorOnPlan,
+    /// After first crack the rate of rise is near its floor: no heat is
+    /// taken away.
+    NearRorFloor,
 }
 
 /// What the trim decided.
@@ -208,6 +250,8 @@ pub struct Trim {
     on_plan_since: Option<f64>,
     /// The numbers of the last decision.
     why: Option<TrimWhy>,
+    /// Recent rates of rise: (roast time, °C/min), for the crash guard.
+    ror_history: VecDeque<(f64, f64)>,
 }
 
 impl Trim {
@@ -229,6 +273,7 @@ impl Trim {
             out_side: 0.0,
             on_plan_since: None,
             why: None,
+            ror_history: VecDeque::new(),
         }
     }
 
@@ -267,6 +312,26 @@ impl Trim {
         let ror_term = ((input.ror - input.plan_ror) * t.horizon_s / 60.0)
             .clamp(-t.max_ror_term_c, t.max_ror_term_c);
         deviation + ror_term
+    }
+
+    /// How far the rate of rise fell within the crash window, °C/min (0 when
+    /// it did not fall); records this reading.
+    fn ror_fall(&mut self, input: &TrimInput) -> f64 {
+        let now = input.since_charge;
+        self.ror_history.push_back((now, input.ror));
+        while self
+            .ror_history
+            .front()
+            .is_some_and(|&(t, _)| t < now - self.tuning.crash_window_s)
+        {
+            self.ror_history.pop_front();
+        }
+        let highest = self
+            .ror_history
+            .iter()
+            .map(|&(_, r)| r)
+            .fold(f64::MIN, f64::max);
+        (highest - input.ror).max(0.0)
     }
 
     fn median_deviation(&mut self, input: &TrimInput) -> f64 {
@@ -324,6 +389,27 @@ impl Trim {
             self.on_plan_since = Some(input.since_charge);
         }
 
+        // The crash guard looks at the rate of rise alone, after first crack.
+        let fell = self.ror_fall(input);
+        let after_fc = input.fc_in_s.is_some_and(|s| s <= 0.0);
+        if after_fc && input.since_charge >= t.start_s {
+            let crashing = input.ror < t.crash_floor_ror
+                || (input.ror < t.crash_arm_ror && fell >= t.crash_fall);
+            if crashing
+                && input.since_burner_change >= t.crash_settle_s
+                && input.since_correction.is_none_or(|s| s >= t.crash_wait_s)
+            {
+                let burner = (input.burner + t.crash_step).min(100.0).round();
+                let allowed = self.offset + (burner - input.burner) <= t.max_offset;
+                if allowed && burner - input.burner >= 1.0 {
+                    return TrimDecision::Step {
+                        burner,
+                        delta: burner - input.burner,
+                        predicted_error_c: -t.band_c,
+                    };
+                }
+            }
+        }
         if input.since_charge < t.start_s {
             return TrimDecision::Hold(TrimHold::Early);
         }
@@ -365,6 +451,12 @@ impl Trim {
         let wanted = (ror_change / t.ror_per_pct).clamp(-t.max_step, t.max_step);
         if wanted > 0.0 && input.fc_in_s.is_some_and(|s| s < t.no_raise_before_fc_s) {
             return TrimDecision::Hold(TrimHold::NearFirstCrack);
+        }
+        if wanted > 0.0 && input.ror >= input.plan_ror - t.raise_needs_ror_below {
+            return TrimDecision::Hold(TrimHold::RorOnPlan);
+        }
+        if wanted < 0.0 && after_fc && input.ror < t.crash_floor_ror + t.cut_margin_ror {
+            return TrimDecision::Hold(TrimHold::NearRorFloor);
         }
         let within_offset = wanted.clamp(-t.max_offset - self.offset, t.max_offset - self.offset);
         let burner = (input.burner + within_offset)
@@ -668,6 +760,133 @@ mod tests {
             _ => None,
         });
         assert_eq!(cut, Some(-5.0), "{decisions:?}");
+    }
+
+    /// A reading after first crack (marked 60 s ago) at burner 40 %, the plan's
+    /// rate of rise 5.
+    fn post_fc(ror: f64) -> TrimInput {
+        TrimInput {
+            since_charge: 600.0,
+            bt: 195.0,
+            ror,
+            plan_bt: 195.0,
+            plan_ror: 5.0,
+            burner: 40.0,
+            since_burner_change: 30.0,
+            since_correction: None,
+            fc_in_s: Some(-60.0),
+        }
+    }
+
+    #[test]
+    fn a_rate_of_rise_below_the_floor_after_first_crack_gets_heat_at_once() {
+        // TZUT-003: after the FC mark the rate of rise fell from 9.3 to about
+        // 4 and stayed flat. On the plan's BT, a settled burner and no
+        // correction yet: the old trim said nothing at all.
+        let TrimDecision::Step { burner, delta, .. } = after(1, &post_fc(3.8)) else {
+            panic!("no step");
+        };
+        assert_eq!((burner, delta), (45.0, 5.0));
+        // Not before first crack, and not above the floor.
+        assert!(matches!(
+            after(
+                1,
+                &TrimInput {
+                    fc_in_s: Some(120.0),
+                    ..post_fc(3.8)
+                }
+            ),
+            TrimDecision::Hold(_)
+        ));
+        assert!(matches!(after(1, &post_fc(4.6)), TrimDecision::Hold(_)));
+        // It waits for its own last correction, but not for the long wait.
+        assert!(matches!(
+            after(
+                1,
+                &TrimInput {
+                    since_correction: Some(10.0),
+                    ..post_fc(3.8)
+                }
+            ),
+            TrimDecision::Hold(_)
+        ));
+        assert!(matches!(
+            after(
+                1,
+                &TrimInput {
+                    since_correction: Some(30.0),
+                    ..post_fc(3.8)
+                }
+            ),
+            TrimDecision::Step { delta, .. } if delta > 0.0
+        ));
+        // It stays within the corrections' limit.
+        let mut trim = Trim::resumed(TrimTuning::default(), 8.0);
+        assert!(matches!(
+            after_with(&mut trim, 1, &post_fc(3.8)),
+            TrimDecision::Hold(_)
+        ));
+    }
+
+    #[test]
+    fn a_fast_fall_of_the_rate_of_rise_after_first_crack_gets_heat_before_the_floor() {
+        let mut trim = Trim::new(TrimTuning::default());
+        let mut last = TrimDecision::Hold(TrimHold::Early);
+        // 8.6 falling to 5.4 within 30 s: still above the floor.
+        for (i, ror) in [8.6, 8.0, 7.2, 6.4, 5.8, 5.4].into_iter().enumerate() {
+            last = trim.decide(&TrimInput {
+                since_charge: 600.0 + i as f64 * 6.0,
+                ..post_fc(ror)
+            });
+        }
+        assert!(
+            matches!(last, TrimDecision::Step { delta, .. } if delta > 0.0),
+            "{last:?}"
+        );
+        // A slow fall of the same size is what the roast should do.
+        let mut trim = Trim::new(TrimTuning::default());
+        for i in 0..6 {
+            last = trim.decide(&TrimInput {
+                since_charge: 600.0 + f64::from(i) * 25.0,
+                ..post_fc(8.6 - f64::from(i) * 0.6)
+            });
+        }
+        assert!(matches!(last, TrimDecision::Hold(_)), "{last:?}");
+    }
+
+    #[test]
+    fn no_heat_is_taken_away_when_the_rate_of_rise_is_near_its_floor() {
+        // 4 °C above the plan would normally mean a cut.
+        let hot = |ror| TrimInput {
+            bt: 199.0,
+            ..post_fc(ror)
+        };
+        assert!(matches!(
+            after(3, &hot(7.0)),
+            TrimDecision::Step { delta, .. } if delta < 0.0
+        ));
+        assert_eq!(
+            after(3, &hot(5.2)),
+            TrimDecision::Hold(TrimHold::NearRorFloor)
+        );
+    }
+
+    #[test]
+    fn a_roast_behind_the_plan_with_the_plans_rate_of_rise_is_left_alone() {
+        // 4 °C behind, rising as fast as the plan: it catches up by itself.
+        assert_eq!(
+            after(3, &input(-6.0, 0.0)),
+            TrimDecision::Hold(TrimHold::RorOnPlan)
+        );
+        assert_eq!(
+            after(3, &input(-6.0, -0.4)),
+            TrimDecision::Hold(TrimHold::RorOnPlan)
+        );
+        // Rising clearly slower: heat.
+        assert!(matches!(
+            after(3, &input(-6.0, -1.0)),
+            TrimDecision::Step { delta, .. } if delta > 0.0
+        ));
     }
 
     #[test]

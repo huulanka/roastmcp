@@ -144,7 +144,11 @@ plan.
   limits below. A trim correction is at most 5 burner points, at most one
   per 90 s, and all of them together stay within 10 points of the recipe.
   It adds no heat from one minute before first crack, and its corrections
-  do not carry into the development (ADR 0020 §2).
+  do not carry into the development (ADR 0020 §2). The one exception is the
+  crash guard (ADR 0024): after first crack a rate of rise below 4 °C/min, or
+  one that fell by 2 °C/min in 30 s, gets 5 points at once (within the same
+  10), and no heat is taken away near that floor. At CHARGE without the
+  autopilot on a profile plan the daemon raises a warning.
 - It ends when the person switches it off (the actuators hold), on a
   person's command on burner, air or drum, at DROP, when the recording ends,
   and with the safe state on an emergency stop or a lost link.
