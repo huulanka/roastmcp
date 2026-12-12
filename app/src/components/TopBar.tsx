@@ -456,7 +456,7 @@ export function TopBar({
               : s === "inventory"
                 ? t("Inventory")
                 : s === "archive"
-                  ? t("Archive")
+                  ? t("Roasts")
                   : s === "profiles"
                     ? t("Profiles")
                     : t("Care")}

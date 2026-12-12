@@ -4,7 +4,6 @@ export const de: Record<string, string> = {
   "{{label}} is already set": "{{label}} ist bereits gesetzt",
   "All fields are optional.": "Alle Felder sind optional.",
   "Allow AI again": "KI wieder erlauben",
-  Archive: "Archiv",
   "Roast saved": "Röstung gespeichert",
   "The recording ended at the drop. Cooling runs from the controls.":
     "Die Aufzeichnung endete beim Drop. Die Kühlung läuft über die Steuerung.",
@@ -23,6 +22,12 @@ export const de: Record<string, string> = {
   AI: "KI",
   Automation: "Automatik",
   Autopilot: "Autopilot",
+  "The autopilot follows the profile and keeps the roast on its curve.":
+    "Der Autopilot fährt das Profil und hält die Röstung auf der Kurve.",
+  "Off: you control the roast by hand.": "Aus: du steuerst die Röstung von Hand.",
+  "The autopilot needs a profile as the plan.": "Der Autopilot braucht ein Profil als Plan.",
+  "Recording started, but the autopilot could not be switched on: {{message}}":
+    "Aufzeichnung gestartet, aber der Autopilot ließ sich nicht einschalten: {{message}}",
   "takes over at CHARGE": "übernimmt ab Charge",
   "waits for your confirmation": "wartet auf deine Bestätigung",
   active: "aktiv",
@@ -107,7 +112,7 @@ export const de: Record<string, string> = {
   "Stop and save": "Stoppen und speichern",
   "Stop recording?": "Aufzeichnung stoppen?",
   "The roast will be saved to the archive. Make sure the beans have been dropped and cooled.":
-    "Die Röstung wird im Archiv gespeichert. Stelle sicher, dass die Bohnen abgeworfen und gekühlt sind.",
+    "Die Röstung wird unter „Röstungen“ gespeichert. Stelle sicher, dass die Bohnen abgeworfen und gekühlt sind.",
   Title: "Titel",
   Settings: "Einstellungen",
   Language: "Sprache",
@@ -455,8 +460,8 @@ export const de: Record<string, string> = {
   "Colour, ground": "Farbe, gemahlen",
   Import: "Importieren",
   "{{added}} imported": "{{added}} importiert",
-  "{{added}} imported, {{known}} already in the archive":
-    "{{added}} importiert, {{known}} schon im Archiv",
+  "{{added}} imported, {{known}} already in Roasts":
+    "{{added}} importiert, {{known}} schon vorhanden",
   Backup: "Backup",
   "Set up": "Einrichten",
   "Backup folder": "Backup-Ordner",
@@ -771,7 +776,7 @@ export const de: Record<string, string> = {
   From: "Von",
   Hypothesis: "Annahme",
   "Its roasts stay in the archive; only the experiment goes.":
-    "Die Röstungen bleiben im Archiv; nur das Experiment wird entfernt.",
+    "Die Röstungen bleiben unter „Röstungen“; nur das Experiment wird entfernt.",
   "New experiment": "Neues Experiment",
   "No experiments yet. One hypothesis, one change, then roast and taste.":
     "Noch keine Experimente. Eine Annahme, eine Änderung, dann rösten und probieren.",

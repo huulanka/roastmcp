@@ -77,7 +77,7 @@ that you are at the roaster.
 - **Digital twin** — a thermal model of your roaster, calibrated from your own
   logs, for predictions, what-if tests and training — with a 3D view of the
   drum.
-- **Keep everything** — roast archive (imports Artisan `.alog`), green coffee
+- **Keep everything** — roast list (imports Artisan `.alog`), green coffee
   inventory, cupping, roast degree and ambient conditions, rest-time reminders,
   maintenance reminders.
 - **Let AI help** — an MCP server that Claude Code, Claude Desktop or any other
