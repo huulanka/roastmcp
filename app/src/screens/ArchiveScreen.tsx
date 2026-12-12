@@ -685,7 +685,7 @@ export function ArchiveScreen() {
       toast(
         "success",
         known > 0
-          ? t("{{added}} imported, {{known}} already in the archive", { added, known })
+          ? t("{{added}} imported, {{known}} already in Roasts", { added, known })
           : t("{{added}} imported", { added }),
       );
       setTick((n) => n + 1);

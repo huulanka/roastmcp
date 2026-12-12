@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import i18n from "i18next";
 import { useTranslation } from "react-i18next";
 
-import { Check, CircleCheck, NotebookPen, Wrench, X } from "lucide-react";
+import { Bot, Check, CircleCheck, NotebookPen, Wrench, X } from "lucide-react";
 
 import { api, ApiError } from "@/api/client.ts";
 import type {
@@ -18,6 +18,7 @@ import type {
 import { Field, inputCls, UnitInput } from "@/components/Dialogs.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Kbd } from "@/components/ui/kbd.tsx";
+import { Switch } from "@/components/ui/switch.tsx";
 import {
   Select,
   SelectContent,
@@ -102,6 +103,8 @@ interface Form {
   dtr: string;
   /** Which target ends the roast when both are set and disagree. */
   dropBy: DropBy;
+  /** Arm the autopilot with the recording; on unless the person switches it off. */
+  autopilot: boolean;
 }
 
 /** Goal, plan and targets suggested by a reference roast. */
@@ -149,6 +152,7 @@ export function StartDialog({
     drop: "",
     dtr: "",
     dropBy: "earlier",
+    autopilot: true,
   });
   const [busy, setBusy] = useState(false);
   const [checklist, setChecklist] = useState<Checklist | null>(null);
@@ -218,6 +222,7 @@ export function StartDialog({
           weight: grams ? String(grams) : "",
           batchNo: chosen && !sim ? nextBatchNo(chosen, r) : "",
           dropBy: "earlier",
+          autopilot: true,
           ...fromReference(planRoastOfLot(r, lotId, rank, sim)),
         });
       })
@@ -266,6 +271,20 @@ export function StartDialog({
         }),
       );
       if (form.lotId) remember(LAST_LOT_KEY, form.lotId);
+      // Armed before CHARGE (ADR 0020); a person starting it in the app counts
+      // as presence. A failure leaves the recording running, with a warning.
+      if (form.autopilot && form.profileVersionId) {
+        try {
+          applySnapshot(await api.startAutopilot());
+        } catch (e) {
+          toast(
+            "critical",
+            t("Recording started, but the autopilot could not be switched on: {{message}}", {
+              message: e instanceof ApiError ? e.message : String(e),
+            }),
+          );
+        }
+      }
       close(false);
     } catch (e) {
       toast("critical", e instanceof ApiError ? e.message : String(e));
@@ -586,6 +605,39 @@ export function StartDialog({
                   </SelectContent>
                 </Select>
               </Field>
+
+              <label
+                className={cn(
+                  "flex min-h-13 items-center gap-3 rounded-xl border border-border px-3.5 py-2",
+                  form.profileVersionId ? "cursor-pointer" : "cursor-default",
+                )}
+              >
+                <Bot
+                  aria-hidden="true"
+                  className={cn(
+                    "size-5 shrink-0",
+                    form.autopilot && form.profileVersionId
+                      ? "text-brand-text"
+                      : "text-muted-foreground",
+                  )}
+                />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-[15px] font-medium">{t("Autopilot")}</span>
+                  <span className="text-[13px] text-muted-foreground">
+                    {!form.profileVersionId
+                      ? t("The autopilot needs a profile as the plan.")
+                      : form.autopilot
+                        ? t("The autopilot follows the profile and keeps the roast on its curve.")
+                        : t("Off: you control the roast by hand.")}
+                  </span>
+                </span>
+                <Switch
+                  checked={form.autopilot && !!form.profileVersionId}
+                  disabled={!form.profileVersionId}
+                  aria-label={t("Autopilot")}
+                  onCheckedChange={(on) => set({ autopilot: on })}
+                />
+              </label>
 
               <div className="grid grid-cols-3 gap-3">
                 <Field label={t("Drop at")}>
