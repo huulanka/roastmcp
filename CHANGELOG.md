@@ -1,3 +1,10 @@
+# [1.32.0](https://github.com/huulanka/roastmcp/compare/v1.31.3...v1.32.0) (2026-12-12)
+
+
+### Features
+
+* an autopilot switch in the start dialog and the Archive screen renamed to Roasts ([#76](https://github.com/huulanka/roastmcp/issues/76)) ([1eefbc0](https://github.com/huulanka/roastmcp/commit/1eefbc00d0f29aaedd911483d8bbb370d0cb590b))
+
 ## [1.31.3](https://github.com/huulanka/roastmcp/compare/v1.31.2...v1.31.3) (2026-11-29)
 
 
