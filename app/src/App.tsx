@@ -6,6 +6,7 @@ import { PresenceWatcher } from "@/components/PresenceWatcher.tsx";
 import { TopBar } from "@/components/TopBar.tsx";
 import type { Screen } from "@/state/helpers.ts";
 import { ArchiveScreen } from "@/screens/ArchiveScreen.tsx";
+import { DashboardScreen } from "@/screens/DashboardScreen.tsx";
 import { CareScreen } from "@/screens/CareScreen.tsx";
 import { InventoryView } from "@/screens/InventoryView.tsx";
 import { ProfilesScreen } from "@/screens/ProfilesScreen.tsx";
@@ -39,6 +40,8 @@ export function App() {
         </main>
       ) : screen === "archive" ? (
         <ArchiveScreen />
+      ) : screen === "dashboard" ? (
+        <DashboardScreen />
       ) : screen === "care" ? (
         <CareScreen />
       ) : (
