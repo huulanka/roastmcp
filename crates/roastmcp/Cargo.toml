@@ -18,6 +18,7 @@ roast-audio.workspace = true
 roast-alog.workspace = true
 chrono.workspace = true
 roast-driver.workspace = true
+roast-twin.workspace = true
 roastd.workspace = true
 roast-store.workspace = true
 serde_json.workspace = true

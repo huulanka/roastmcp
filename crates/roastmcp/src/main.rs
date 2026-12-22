@@ -2,6 +2,7 @@
 
 mod audio;
 mod mcp;
+mod twin;
 
 use std::path::PathBuf;
 
@@ -61,12 +62,27 @@ enum Command {
     /// Recorded roast sound and the crack detector (ADR 0021).
     #[command(subcommand)]
     Audio(AudioCommand),
+    /// The digital twin (ADR 0025).
+    #[command(subcommand)]
+    Twin(TwinCommand),
     /// Import Artisan `.alog` files (or folders of them) into the archive.
     /// The files themselves are only read.
     Import {
         /// `.alog` files or folders (searched recursively).
         #[arg(required = true)]
         paths: Vec<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum TwinCommand {
+    /// How well the twin predicts your roasts: leaves each one out once, fits
+    /// the model to the others and compares the prediction with what
+    /// happened. Only reads.
+    Eval {
+        /// Only roasts on this machine (its id, e.g. skywalker-cubean-plus).
+        #[arg(long)]
+        machine: Option<String>,
     },
 }
 
@@ -379,6 +395,7 @@ fn main() -> anyhow::Result<()> {
                 ..Default::default()
             },
         }),
+        Command::Twin(TwinCommand::Eval { machine }) => twin::eval(&data_dir, machine.as_deref()),
         Command::Backup { to } => backup(&data_dir, to),
         Command::Restore { file } => restore(&data_dir, &file),
     }
