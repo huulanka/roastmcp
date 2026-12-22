@@ -252,6 +252,13 @@ async function design(browser) {
   await put(page, "First crack time", "8:20");
   await put(page, "Drop time", "9:50");
   await put(page, "Drop temperature", "207");
+  // Less heat in one step: the expected curve and its figures follow.
+  const step = page.getByLabel("Step value", { exact: true }).nth(2);
+  await step.click();
+  await step.press("ControlOrMeta+a");
+  await step.pressSequentially("70", { delay: 120 });
+  await step.press("Enter");
+  await sleep(2500);
   const note = page.getByPlaceholder("What did you change?");
   await note.click();
   await note.pressSequentially("A little more development", { delay: 60 });

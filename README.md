@@ -1,116 +1,176 @@
 # RoastMCP
 
-Open-source coffee roasting software for home and small-batch roasters.
-Live roasting, a roast archive, green coffee inventory, profile development
-and cupping in one desktop app — with an AI interface (the
-[Model Context Protocol](https://modelcontextprotocol.io)) that lets an
-assistant such as Claude analyse your roasts, coach you through the next one,
-and, under strict guardrails and with you standing next to the roaster,
-drive a roast.
+Open-source coffee roasting software for home and small-batch roasters, with an
+AI interface. Run the roast, keep every roast, manage your green coffee, develop
+profiles and write down how they taste. An assistant such as Claude can read all
+of it over the [Model Context Protocol](https://modelcontextprotocol.io) and,
+with you standing at the roaster, run a roast.
 
-> **Status: pre-alpha.** Live roasting with the simulator and the Skywalker
-> Cubean+ works in the browser, with the safety layer, the archive and MCP.
-> Everything else is being built milestone by milestone
-> ([roadmap](docs/roadmap.md)). Hardware use is experimental: stay at the
-> roaster and read [docs/first-roast.md](docs/first-roast.md) first.
+![A roast in the simulator at 30 times the speed: the autopilot follows the profile's recipe, first crack is marked, the beans are dropped](docs/images/roast.gif)
+
+> **Status: beta.** The author roasts with it on a Skywalker Cubean+, the only
+> roaster it has been tested on. You can try everything without a roaster.
+
+## Install
+
+**macOS** (Apple Silicon, macOS 14 or newer):
+
+```sh
+brew tap huulanka/roastmcp https://github.com/huulanka/roastmcp
+brew install --cask huulanka/roastmcp/roastmcp
+xattr -dr com.apple.quarantine /Applications/RoastMCP.app
+```
+
+The app is not notarised by Apple. The last line allows it to start; run it
+again after each upgrade.
+
+**Windows and Linux**: installers are attached to the
+[latest release](https://github.com/huulanka/roastmcp/releases/latest). They are
+a preview: nobody has confirmed them with a real roaster yet.
+
+Then open RoastMCP and connect to the **simulator**, or look around with invented
+coffees and roasts first (macOS):
+
+```sh
+/Applications/RoastMCP.app/Contents/MacOS/roastmcp daemon --demo
+```
+
+It prints a link to open in the browser. The demo has a data folder of its own
+and never connects to a roaster.
 
 ## Safety first
 
 A coffee roaster is a heat source that can start a fire. RoastMCP is built
 around one rule: **a person supervises every roast and can always take over.**
 
-- Anything you do by hand wins over the AI, immediately.
-- The AI can only act within limits (step size, rate, range) and only while
-  you keep confirming that you are present.
-- The emergency stop does not depend on the AI or the user interface.
+- What you do by hand wins over the AI, immediately.
+- The AI acts only within limits (step size, rate, range), and may raise the
+  heat only while you keep confirming that you are there.
+- The emergency stop depends neither on the AI nor on the window you see.
 - The software adds guardrails; it does not replace you. Never leave a roast
-  unattended. See [docs/safety.md](docs/safety.md).
+  unattended.
 
-RoastMCP is provided under the Apache License 2.0, **without warranty of any
-kind**. You use it at your own risk.
+Read [docs/safety.md](docs/safety.md), and [docs/first-roast.md](docs/first-roast.md)
+before you connect a roaster. RoastMCP comes under the Apache License 2.0
+**without warranty of any kind**. You use it at your own risk.
 
-## Try it
+## What it does today
 
-You need Rust (stable) and Node.js 22 or newer.
+### Run the roast
+
+Bean temperature, rate of rise and phases live, next to the roast or profile you
+follow. Charge, turning point, dry end and drop are detected; you can mark every
+event yourself. Preheat to a target, set burner, air and drum by hand, or let the
+autopilot run the profile's recipe and keep the roast on its curve. From dry end
+on, a forecast shows the next four minutes and when to expect the drop. A
+microphone listens for first crack and asks you before it counts.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/roast-dark.png">
+  <img alt="The roast screen shortly after first crack" src="docs/images/roast-light.png">
+</picture>
+
+### Develop profiles
+
+Shape a curve by its milestones, add the burner and air steps, and keep each
+change as a new version. Experiments tie one change to the roasts that test it.
+
+Try a recipe before you roast it: a model of your roaster, a *digital twin*
+learned from your own roasts, draws the curve to expect. It always gives a range,
+because it is a forecast: measured on 31 real roasts it had not seen, 8 in 10
+stayed within about 3 °C. It needs at least 4 roasts, and it controls nothing.
+
+![Changing a burner step in the profile designer: the expected curve moves at once](docs/images/design.gif)
+
+### Keep everything
+
+Every roast with its curve, weights and colour; tastings, rest times, comparisons
+and consistency; green coffee with its stock; care of the roaster. Artisan
+`.alog` files can be imported, and every roast is also saved as one.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/roasts-dark.png">
+  <img alt="The archive with a roast's curve and figures" src="docs/images/roasts-light.png">
+</picture>
+
+Your data stays on your computer: a local database, an open file per roast, and
+backups to a folder you choose. There is no account and no telemetry. If you
+connect an AI client, it sends what it reads to its provider.
+
+### Roast with an AI
+
+![An AI client starts the recording, takes control, reports dry end and changes the recipe before first crack](docs/images/mcp.gif)
+
+*A demo in the simulator: the tool calls are real, the conversation is scripted.*
+
+RoastMCP must be running. For Claude Code:
 
 ```sh
-cd app && npm ci && npm run build && cd ..        # the web UI
-cargo build --release -p roastmcp
-./target/release/roastmcp daemon --simulator       # or: --serial /dev/cu.AKROASTER
+claude mcp add roastmcp -- /Applications/RoastMCP.app/Contents/MacOS/roastmcp mcp
 ```
 
-The daemon prints a link (`http://127.0.0.1:7878/#token=…`); open it in a
-browser. Or build the desktop app, which starts the daemon itself, adds a
-system-wide emergency stop (⌘⇧⎋ on macOS, Ctrl+Alt+Esc elsewhere) and asks
-before quitting during a roast:
+For Claude Desktop and other clients, add this under `mcpServers`:
 
-```sh
-cd app && npx tauri build --bundles app    # app/src-tauri/target/release/bundle/macos/RoastMCP.app
+```json
+"roastmcp": {
+  "command": "/Applications/RoastMCP.app/Contents/MacOS/roastmcp",
+  "args": ["mcp"]
+}
 ```
 
-Connect the roaster or the simulator from the app. Roasts are saved as `.roast.json` and Artisan `.alog` in the data
-directory (`~/Library/Application Support/com.andreasbauer.roastmcp/roasts`
-on macOS).
+Then ask, for example:
 
-To let Claude read and, under guardrails, control the roast, register the MCP
-server (it talks to the running daemon):
+- "Compare my last two roasts of the Ethiopia and tell me what differs."
+- "Which roasts are ready to drink?"
+- "Plan the next roast of this coffee. The last one tasted a little dry."
+- "What happens if I cut the burner to 50 % at five minutes?"
+- "Come along on this roast and warn me before first crack."
 
-```sh
-claude mcp add roastmcp -- "$PWD/target/release/roastmcp" mcp
-```
+Before an AI can control anything, you confirm in the app that you are at the
+roaster.
 
-For Claude Desktop, add `{"command": "/path/to/roastmcp", "args": ["mcp"]}`
-under `mcpServers`. The desktop app carries the same binary at
-`RoastMCP.app/Contents/MacOS/roastmcp`. Before the AI may control anything, confirm in the app
-that you are at the roaster.
+## What is still to come
 
-## What 1.0 will do
+- **Training mode and a 3D view** of the drum, on the digital twin.
+- **For beginners**: a setup assistant, starter profiles, a glossary.
+- **Your own alarms** by time, temperature or rate of rise.
 
-- **Roast live** — bean temperature and rate of rise, events (charge, turning
-  point, dry end, first crack, drop), controls for burner, air and drum,
-  configurable keys and alarms, sound cues.
-- **Develop profiles** — reference curves with live deviation and projection,
-  profile versions, experiments (hypothesis, changed variable, outcome),
-  comparisons and consistency statistics.
-- **Hear first crack** — first-crack detection from a microphone, shown on
-  screen as well.
-- **Digital twin** — a thermal model of your roaster, calibrated from your own
-  logs, for predictions, what-if tests and training — with a 3D view of the
-  drum.
-- **Keep everything** — roast list (imports Artisan `.alog`), green coffee
-  inventory, cupping, roast degree and ambient conditions, rest-time reminders,
-  maintenance reminders.
-- **Let AI help** — an MCP server that Claude Code, Claude Desktop or any other
-  MCP client can use to read, coach and — with guardrails — control a roast.
-- **Guide beginners** — setup wizard, guided roasting with starter profiles,
-  a glossary, a pre-roast safety checklist.
-
-Your data stays on your machine: a local database plus one open file per roast,
-backed up automatically to a location you choose (for example a NAS).
-No telemetry.
+The [roadmap](docs/roadmap.md) has the details.
 
 ## Roasters
 
-RoastMCP talks to roasters through drivers. The first driver covers the
-**TC4 family** — roasters and controllers that speak the serial protocol made
-popular by the TC4 shield and Artisan — configured through machine profiles
-that can be imported from Artisan `.aset` files. The first validated machine
-is the **Skywalker Cubean+** over Bluetooth. A built-in simulator lets you try
-everything without a roaster.
+| Roaster | Connection | State |
+|---|---|---|
+| Skywalker Cubean+ | Bluetooth | In use |
+| Other roasters that speak the TC4 serial protocol | USB serial or Bluetooth | Need a [machine profile](machines/); untested |
+| Simulator | none | Built in |
 
-`roastmcp daemon --demo` starts the simulator with invented coffees, roasts and
-profiles in a data folder of its own. It never touches your data and never
-connects to a roaster.
+If you use Artisan with a TC4 roaster, `roastmcp aset import <file.aset>` turns
+its settings into a draft profile. [CONTRIBUTING.md](CONTRIBUTING.md) says how to
+add yours.
 
-macOS is the officially supported platform. Windows and Linux builds are
-provided as a preview until they have been confirmed on real hardware.
+## Build it yourself
+
+You need Rust (stable) and Node.js 22.22 or newer.
+
+```sh
+cd app && npm ci && npm run build && cd ..
+cargo run --release -p roastmcp -- daemon --demo     # or --simulator
+```
+
+The desktop app starts the daemon itself and adds a system-wide emergency stop
+(⌘⇧⎋ on macOS, Ctrl+Alt+Esc elsewhere):
+
+```sh
+cd app && npx tauri build --bundles app
+```
 
 ## Documentation
 
-- [Product scope](docs/product.md) · [Architecture](docs/architecture.md) ·
-  [Safety](docs/safety.md) · [Roadmap](docs/roadmap.md)
-- [Architecture Decision Records](docs/adr/)
-- [Research: Artisan and the Cubean+](docs/research/artisan-and-cubean-plus.md)
+- [First roast on real hardware](docs/first-roast.md) · [Safety](docs/safety.md)
+- [Architecture](docs/architecture.md) · [API](docs/api.md) ·
+  [Decisions](docs/adr/)
+- [Product scope](docs/product.md) · [Roadmap](docs/roadmap.md)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## License

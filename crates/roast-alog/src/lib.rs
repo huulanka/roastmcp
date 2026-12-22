@@ -11,10 +11,12 @@ mod error;
 mod format;
 pub mod py;
 mod read;
+mod sanitize;
 mod text;
 mod write;
 
 pub use error::AlogError;
 pub use py::{ParseError, PyValue, parse};
 pub use read::{from_py_value, read_alog, read_alog_file};
+pub use sanitize::{remaining_texts, sanitize};
 pub use write::{to_py_value, write_alog, write_alog_with_offset};

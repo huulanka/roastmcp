@@ -1,6 +1,7 @@
 //! The `roastmcp` command line.
 
 mod audio;
+mod convert;
 mod mcp;
 mod twin;
 
@@ -75,6 +76,41 @@ enum Command {
         /// `.alog` files or folders (searched recursively).
         #[arg(required = true)]
         paths: Vec<PathBuf>,
+    },
+    /// Artisan settings files.
+    #[command(subcommand)]
+    Aset(AsetCommand),
+    /// Artisan roast logs.
+    #[command(subcommand)]
+    Alog(AlogCommand),
+}
+
+#[derive(Subcommand)]
+enum AsetCommand {
+    /// Turn an Artisan settings file of a TC4 roaster into a draft machine
+    /// profile (TOML). Every guess is listed: review the draft, above all its
+    /// limits and safe state, before you connect a roaster with it.
+    Import {
+        /// The `.aset` file; it is only read.
+        file: PathBuf,
+        /// Where to write the profile (default: print it).
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum AlogCommand {
+    /// Write copies without titles, bean names, notes, dates, ids, people and
+    /// paths, to share as test data. Curves, events, weights and machine data
+    /// stay. What is left in words is listed for you to check.
+    Sanitize {
+        /// `.alog` files or folders (searched recursively); only read.
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+        /// Folder for the copies, `roast-01.alog` and so on.
+        #[arg(long)]
+        out: PathBuf,
     },
 }
 
@@ -339,6 +375,16 @@ fn main() -> anyhow::Result<()> {
             })?
         }
         Command::Mcp => mcp::serve(&data_dir),
+        Command::Aset(AsetCommand::Import { file, out }) => {
+            convert::import_aset(&file, out.as_deref())
+        }
+        Command::Alog(AlogCommand::Sanitize { paths, out }) => {
+            let mut files = Vec::new();
+            for p in &paths {
+                find_alogs(p, &mut files);
+            }
+            convert::sanitize(&files, &out)
+        }
         Command::Ports => {
             for p in roast_driver::run_with_main_loop(roast_driver::list_ports)? {
                 println!("{p}");

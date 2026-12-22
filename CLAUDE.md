@@ -41,8 +41,8 @@ in your own words with sources in `docs/research/`.
 Cargo workspace in `crates/` (see `docs/architecture.md` for each crate), the
 desktop app in `app/` (`app/src-tauri` is its own Cargo package, excluded from
 the workspace: it needs the built UI and the sidecar binary to compile), machine profiles
-in `machines/`, sanitized fixtures in `fixtures/`. Never commit unsanitized
-personal roast logs.
+in `machines/`. Never commit unsanitized personal roast logs
+(`roastmcp alog sanitize` makes copies to share).
 
 ## Commands
 
@@ -54,11 +54,14 @@ cd app && npm ci && npm run build      # frontend
 cd app && npm run tauri dev             # desktop app in development (builds UI + sidecar)
 cargo clippy --manifest-path app/src-tauri/Cargo.toml -- -D warnings   # desktop shell
 cargo run -p roastmcp -- daemon --simulator   # daemon with the simulator
+cargo run -p roastmcp -- daemon --demo        # … with invented data, in a folder of its own
 ```
 
-TypeScript API types are generated from `roast-api` (`cargo test -p roast-api
-export_bindings`) into `app/src/api/generated/`; regenerate and commit after
-changing API types.
+The app's TypeScript API types are written by hand in `app/src/api/types.ts`;
+change them together with the daemon's.
+
+The pictures in `docs/images/` come from the demo mode: `cd scripts/media &&
+npm run media` makes them again after a visible change.
 
 ## Conventions
 
