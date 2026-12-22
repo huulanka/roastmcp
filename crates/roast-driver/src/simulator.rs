@@ -1,45 +1,24 @@
 //! A simulated drum roaster for trying RoastMCP without hardware.
 //!
-//! A two-node heat model (drum and beans) with a lagging probe, moisture
-//! evaporation and a mild exotherm around first crack. Its constants are
+//! It runs on the thermal model of `roast-twin` with its default constants,
 //! fitted to the Skywalker Cubean+ (`docs/research/simulator-calibration.md`):
 //! to four real roasts of about 200 g from CHARGE to DROP (the bean probe
 //! within 4 °C RMS) and to the empty drum (holds 200 °C at 38 % burner and 150 °C at
 //! 21 %, air 20 %; rises about 25 °C/min at 90 %). So a whole roast can be
 //! practised, and automatic control tried, with the real machine's sluggishness.
-//! It is still a simulator, not a prediction; the digital twin (roast-twin)
-//! is the place for that.
+//! This driver adds what a machine has around the model: a clock with a speed
+//! factor, actuators, events and a little noise on the probe.
 
 use std::time::Instant;
 
 use roast_core::{Actuator, ActuatorCommand, ActuatorValues, EventKind};
 use roast_machine::MachineProfile;
+use roast_twin::{Inputs, ThermalParams, ThermalState};
 
 use crate::{DriverError, Reading, RoasterDriver};
 
-const AMBIENT_C: f64 = 22.0;
-const HEATER_W: f64 = 1700.0;
-/// Heat capacity of the drum and the air in it.
-const DRUM_J_PER_K: f64 = 3431.0;
-/// Losses grow faster than the temperature: `LOSS_W * ΔT^LOSS_EXPONENT`.
-const LOSS_W: f64 = 0.047_66;
-const LOSS_EXPONENT: f64 = 1.8;
-/// How much the air flow adds to the losses (at 100 % air: this fraction more).
-const AIR_LOSS: f64 = 1.04;
-/// Heat flow from the drum to the beans, and how much the air flow adds to it.
-const BEAN_TRANSFER_W_PER_K: f64 = 6.967;
-const AIR_TRANSFER: f64 = 1.602;
+/// The batch the simulator roasts.
 const BATCH_KG: f64 = 0.2;
-/// Effective heat capacity of the batch as the probe sees it warm up (well
-/// above the beans' own: it stands for everything that warms with them).
-const BEAN_J_PER_KG_K: f64 = 6493.0;
-const LATENT_J_PER_KG: f64 = 2.26e6;
-const EVAPORATION_W_PER_K: f64 = 2.429;
-const EXOTHERM_W: f64 = 13.67;
-/// The probe sits in the beans: this share of its reading is theirs.
-const PROBE_BEAN_SHARE: f64 = 0.9396;
-const PROBE_TAU_S: f64 = 48.04;
-const STEP_S: f64 = 0.1;
 
 /// The profile the simulator presents: the Cubean+ actuator set without a
 /// port, named as a simulator.
@@ -61,10 +40,8 @@ pub fn simulator_profile(base: &MachineProfile) -> MachineProfile {
 pub struct SimulatedMachine {
     speed: f64,
     last: Option<Instant>,
-    drum_c: f64,
-    bean_c: f64,
-    probe_c: f64,
-    moisture_kg: f64,
+    params: ThermalParams,
+    state: ThermalState,
     beans: bool,
     actuators: ActuatorValues,
     noise: u64,
@@ -74,6 +51,7 @@ impl SimulatedMachine {
     /// A cold machine; `speed` > 1 runs the physics faster than real time.
     #[must_use]
     pub fn new(speed: f64) -> Self {
+        let params = ThermalParams::default();
         SimulatedMachine {
             speed: if speed.is_finite() && speed > 0.0 {
                 speed
@@ -81,10 +59,8 @@ impl SimulatedMachine {
                 1.0
             },
             last: None,
-            drum_c: AMBIENT_C,
-            bean_c: AMBIENT_C,
-            probe_c: AMBIENT_C,
-            moisture_kg: 0.0,
+            params,
+            state: ThermalState::cold(&params),
             beans: false,
             actuators: ActuatorValues::from([
                 (Actuator::Burner, 0.0),
@@ -99,16 +75,19 @@ impl SimulatedMachine {
 
     /// Advances the model by `seconds` of machine time.
     pub fn advance(&mut self, seconds: f64) {
-        let steps = (seconds / STEP_S).round().max(0.0) as u64;
-        for _ in 0..steps {
-            self.step(STEP_S);
-        }
+        let inputs = Inputs {
+            burner: self.get(Actuator::Burner),
+            air: self.get(Actuator::Air),
+            cooling: self.get(Actuator::Cooling) > 0.0,
+            batch_kg: if self.beans { BATCH_KG } else { 0.0 },
+        };
+        self.state = roast_twin::advance(&self.params, self.state, &inputs, seconds);
     }
 
     /// Current probe temperature without noise, °C.
     #[must_use]
     pub fn probe(&self) -> f64 {
-        self.probe_c
+        self.state.probe_c
     }
 
     /// Sets an actuator directly (tests and the twin).
@@ -118,48 +97,6 @@ impl SimulatedMachine {
 
     fn get(&self, a: Actuator) -> f64 {
         self.actuators.get(&a).copied().unwrap_or(0.0)
-    }
-
-    fn step(&mut self, dt: f64) {
-        let air = self.get(Actuator::Air) / 100.0;
-        let heater = HEATER_W * self.get(Actuator::Burner) / 100.0;
-        let loss = LOSS_W
-            * (1.0 + AIR_LOSS * air)
-            * (self.drum_c - AMBIENT_C).max(0.0).powf(LOSS_EXPONENT);
-        let to_beans = if self.beans {
-            BEAN_TRANSFER_W_PER_K * (1.0 + AIR_TRANSFER * air) * (self.drum_c - self.bean_c)
-        } else {
-            0.0
-        };
-        self.drum_c += (heater - loss - to_beans) * dt / DRUM_J_PER_K;
-
-        if self.beans {
-            let evap = if self.bean_c > 95.0 && self.moisture_kg > 0.0 {
-                (self.bean_c - 95.0).min(60.0) * EVAPORATION_W_PER_K
-            } else {
-                0.0
-            };
-            let exo = if (190.0..225.0).contains(&self.bean_c) {
-                EXOTHERM_W
-            } else {
-                0.0
-            };
-            let cooling = if self.get(Actuator::Cooling) > 0.0 {
-                30.0 * (self.bean_c - AMBIENT_C)
-            } else {
-                0.0
-            };
-            self.moisture_kg = (self.moisture_kg - evap * dt / LATENT_J_PER_KG).max(0.0);
-            let heat_cap = BATCH_KG * BEAN_J_PER_KG_K;
-            self.bean_c += (to_beans - evap + exo - cooling) * dt / heat_cap;
-        }
-
-        let target = if self.beans {
-            PROBE_BEAN_SHARE * self.bean_c + (1.0 - PROBE_BEAN_SHARE) * self.drum_c
-        } else {
-            self.drum_c
-        };
-        self.probe_c += (target - self.probe_c) * dt / PROBE_TAU_S;
     }
 
     fn jitter(&mut self) -> f64 {
@@ -185,9 +122,9 @@ impl RoasterDriver for SimulatedMachine {
             self.advance((now - last).as_secs_f64() * self.speed);
         }
         self.last = Some(now);
-        let bt = self.probe_c + self.jitter();
+        let bt = self.state.probe_c + self.jitter();
         Ok(Reading {
-            ambient_c: Some(AMBIENT_C),
+            ambient_c: Some(self.params.ambient_c),
             bt: Some((bt * 10.0).round() / 10.0),
             et: None,
             actuators: ActuatorValues::from([
@@ -206,8 +143,7 @@ impl RoasterDriver for SimulatedMachine {
         match kind {
             EventKind::Charge if !self.beans => {
                 self.beans = true;
-                self.bean_c = AMBIENT_C;
-                self.moisture_kg = BATCH_KG * 0.10;
+                self.state = self.state.charged(&self.params, BATCH_KG);
             }
             EventKind::Drop => self.beans = false,
             _ => {}

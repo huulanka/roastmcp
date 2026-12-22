@@ -300,10 +300,18 @@ the autopilot is tested on a machine as sluggish as the real one.
 
 A lumped thermal model (`roast-twin`): heat source → drum/air → beans, with
 losses to ambient, moisture evaporation during drying, the exothermic phase
-after first crack and a first-order probe lag. Inputs are burner, air and drum
-values and batch size; parameters are fitted per machine from recorded roasts
-(least squares, Nelder–Mead via `argmin`). Uses: simulated driver, projections,
-autopilot feed-forward and testing, training mode, what-if runs.
+around first crack and a first-order probe lag
+([ADR 0025](adr/0025-one-thermal-model-for-simulator-and-twin.md)). It is one
+pure step function, `(parameters, state, inputs, dt) → state`, without a clock
+or I/O. Inputs are burner, air, bean cooling and batch weight. The default
+parameters are the Cubean+ fit
+([research/simulator-calibration.md](research/simulator-calibration.md)).
+
+The simulated driver runs on this model today and adds a clock with a speed
+factor, actuators, events and probe noise. Planned on the same model:
+parameters fitted per machine from recorded roasts with small corrections per
+green coffee lot, a preview of a recipe, and a forecast of the running roast.
+The twin only predicts; it never commands an actuator.
 
 The **3D view** (three.js through React Three Fiber) is driven by the same data,
 live or simulated: drum rotation from drum speed, bean colour from bean

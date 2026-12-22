@@ -39,3 +39,4 @@
 - [0022](adr/0022-plausible-charge-and-runaway-roast.md) — A detected CHARGE must look like beans, and a roast that runs away loses its automation
 - [0023](adr/0023-follow-the-machine-and-presence-that-never-aborts.md) — The machine's reported values are checked, and a missed presence confirmation never ends a roast
 - [0024](adr/0024-autopilot-crash-guard-and-falling-rate-of-rise.md) — The autopilot guards against a crash after first crack and aims at a falling rate of rise
+- [0025](adr/0025-one-thermal-model-for-simulator-and-twin.md) — One thermal model for the simulator and the digital twin, which predicts and never commands
