@@ -834,16 +834,16 @@ impl Safety {
                 });
             }
         }
-        if let Some(lease) = &self.lease {
-            if lease.expires_at <= now {
-                let holder = lease.holder.clone();
-                self.lease = None;
-                out.push(SafetyReaction {
-                    kind: ReactionKind::LeaseExpired,
-                    message: format!("AI ({holder}) disconnected - you have control."),
-                    commands: Vec::new(),
-                });
-            }
+        if let Some(lease) = &self.lease
+            && lease.expires_at <= now
+        {
+            let holder = lease.holder.clone();
+            self.lease = None;
+            out.push(SafetyReaction {
+                kind: ReactionKind::LeaseExpired,
+                message: format!("AI ({holder}) disconnected - you have control."),
+                commands: Vec::new(),
+            });
         }
         out
     }

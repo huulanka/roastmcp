@@ -9,6 +9,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# The release jobs ask for more.
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
@@ -94,7 +98,9 @@ jobs:
     name: Release
     needs: [fmt, rust, frontend, app-shell]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: macos-latest
+    # Linux: this job only sets the version and publishes; macOS runners are
+    # scarce at times. The installers are built in release-app.yml.
+    runs-on: ubuntu-latest
     # Queue releases instead of racing two pushes to main.
     concurrency:
       group: release

@@ -356,10 +356,10 @@ fn computed(roast: &Roast) -> PyValue {
         let Some(event) = roast.event(kind).filter(|e| e.t > charge.t) else {
             continue;
         };
-        if kind == EventKind::TurningPoint {
-            if let Some(index) = nearest_index(&roast.samples, event.t) {
-                c.insert("TP_idx", index_i64(index).into());
-            }
+        if kind == EventKind::TurningPoint
+            && let Some(index) = nearest_index(&roast.samples, event.t)
+        {
+            c.insert("TP_idx", index_i64(index).into());
         }
         c.insert(&format!("{prefix}_time"), round1(event.t - charge.t).into());
         if let Some(bt) = event.bt {

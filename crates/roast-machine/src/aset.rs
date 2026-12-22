@@ -402,14 +402,14 @@ impl Importer<'_> {
                 )),
             }
         }
-        if let Some(cooling) = switches.iter().find(|s| s.actuator == Actuator::Cooling) {
-            if cooling.off.ends_with(",OF") {
-                self.warn(format!(
-                    "cooling is switched off with `{}`; some firmware expects `OFF`, verify on \
+        if let Some(cooling) = switches.iter().find(|s| s.actuator == Actuator::Cooling)
+            && cooling.off.ends_with(",OF")
+        {
+            self.warn(format!(
+                "cooling is switched off with `{}`; some firmware expects `OFF`, verify on \
                      the machine",
-                    cooling.off
-                ));
-            }
+                cooling.off
+            ));
         }
         switches
     }
@@ -466,12 +466,12 @@ impl Importer<'_> {
             expect_prefix: ack.clone(),
         }];
 
-        if let Some(mode) = self.text("General", "Mode") {
-            if mode != "C" {
-                self.warn(format!(
-                    "Artisan used °{mode}; RoastMCP works in °C and requests UNITS;C"
-                ));
-            }
+        if let Some(mode) = self.text("General", "Mode")
+            && mode != "C"
+        {
+            self.warn(format!(
+                "Artisan used °{mode}; RoastMCP works in °C and requests UNITS;C"
+            ));
         }
         init.push(InitStep {
             send: "UNITS;C".into(),

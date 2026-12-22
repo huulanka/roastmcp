@@ -179,15 +179,15 @@ fn percent_decode(s: &str) -> String {
 /// Parses the raw text after `=`.
 fn parse_value(raw: &str) -> IniValue {
     let raw = raw.trim();
-    if let Some(rest) = raw.strip_prefix('@') {
-        if !rest.starts_with('@') {
-            let type_name: String = rest
-                .chars()
-                .take_while(|c| c.is_ascii_alphanumeric())
-                .collect();
-            if !type_name.is_empty() && rest[type_name.len()..].starts_with('(') {
-                return IniValue::Opaque(type_name);
-            }
+    if let Some(rest) = raw.strip_prefix('@')
+        && !rest.starts_with('@')
+    {
+        let type_name: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric())
+            .collect();
+        if !type_name.is_empty() && rest[type_name.len()..].starts_with('(') {
+            return IniValue::Opaque(type_name);
         }
     }
     let raw = raw

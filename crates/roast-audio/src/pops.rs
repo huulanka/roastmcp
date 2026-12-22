@@ -108,13 +108,13 @@ impl PopFinder {
         });
         // [pre, pre2, candidate, after1 .. after DECAY_FRAMES]
         let need = DECAY_FRAMES + 3;
-        if self.recent.len() > need {
-            if let Some(old) = self.recent.pop_front() {
-                self.history.push_back(old.flux);
-                let keep = (HISTORY_S * f64::from(FRAMES_PER_S)) as usize;
-                while self.history.len() > keep {
-                    self.history.pop_front();
-                }
+        if self.recent.len() > need
+            && let Some(old) = self.recent.pop_front()
+        {
+            self.history.push_back(old.flux);
+            let keep = (HISTORY_S * f64::from(FRAMES_PER_S)) as usize;
+            while self.history.len() > keep {
+                self.history.pop_front();
             }
         }
         if self.recent.len() < need || self.history.len() < FRAMES_PER_S as usize / 2 {
