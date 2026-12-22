@@ -1,13 +1,20 @@
 name: Release app
 
-# Builds the desktop app with the daemon sidecar for every platform when a
-# release is published, attaches the installers, and points the Homebrew cask
-# at the new macOS build (ADR 0009). macOS builds are ad-hoc signed, not
-# notarised; Windows and Linux builds are previews (ADR 0010).
+# Builds the desktop app with the daemon sidecar for every platform, attaches
+# the installers to the release, points the Homebrew cask at the new macOS
+# build and installs it from there (ADR 0009). macOS builds are ad-hoc signed,
+# not notarised; Windows and Linux builds are previews (ADR 0010).
+#
+# ci.yml calls this after a release. There is no `on: release` trigger: GitHub
+# does not start workflows for releases made with the workflow token.
 
 on:
-  release:
-    types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag to build, e.g. v0.3.0"
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       tag:
@@ -34,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ inputs.tag }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -56,12 +63,17 @@ jobs:
         run: ./scripts/build-sidecar.sh
       - name: Build the app
         working-directory: app
+        # Git Bash on Windows too, for the scripts the build calls.
+        shell: bash
         run: npm ci && npm run tauri build
+      - name: Verify the signature of the macOS bundle
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict --verbose=2 app/src-tauri/target/release/bundle/macos/RoastMCP.app
       - name: Attach to the release
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
           for f in ${{ matrix.pattern }}; do gh release upload "$TAG" "$f" --clobber; done
       - name: Keep the macOS bundle for the cask
@@ -74,19 +86,39 @@ jobs:
   cask:
     name: Homebrew cask
     needs: bundle
+    # A failed Windows or Linux preview must not hold back the macOS cask.
+    # Without the macOS bundle the download below fails.
+    if: ${{ !cancelled() }}
     runs-on: macos-latest
+    outputs:
+      latest: ${{ steps.latest.outputs.latest }}
     steps:
+      # Rebuilding an older tag by hand must not take the cask back to it.
+      - name: Is this the latest release?
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          current="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          if [ "$current" = "$TAG" ]; then
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$TAG is not the latest release ($current); the cask stays as it is"
+          fi
       - uses: actions/checkout@v7
+        if: steps.latest.outputs.latest == 'true'
         with:
           ref: main
-          token: ${{ secrets.RELEASE_TOKEN }}
       - uses: actions/download-artifact@v8
+        if: steps.latest.outputs.latest == 'true'
         with:
           name: dmg
           path: dist
       - name: Write and commit the cask
+        if: steps.latest.outputs.latest == 'true'
         env:
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          TAG: ${{ inputs.tag }}
         run: |
           dmg="$(ls dist/*.dmg | head -n1)"
           ./scripts/write-cask.sh "${TAG#v}" "$dmg"
@@ -96,4 +128,44 @@ jobs:
           git add Casks/roastmcp.rb
           if git diff --cached --quiet; then echo "cask already current"; exit 0; fi
           git commit -m "chore(release): cask for ${TAG} [skip ci]"
-          git push origin main
+          # main may have moved since the checkout.
+          for attempt in 1 2 3; do
+            git pull --rebase origin main && git push origin main && exit 0
+            sleep $((attempt * 5))
+          done
+          exit 1
+
+  # What a person does: tap, install, follow the caveats, run it.
+  cask-install:
+    name: Install from the tap
+    needs: cask
+    if: ${{ !cancelled() && needs.cask.result == 'success' && needs.cask.outputs.latest == 'true' }}
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    env:
+      CASK: huulanka/roastmcp/roastmcp
+      APP: /Applications/RoastMCP.app
+    steps:
+      - name: Install the cask
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          brew tap huulanka/roastmcp https://github.com/huulanka/roastmcp
+          brew install --cask "$CASK"
+          test "$(brew list --cask --versions roastmcp)" = "roastmcp ${TAG#v}"
+      # The command comes from the cask, so that a wrong caveat fails here.
+      - name: Follow the caveats
+        run: |
+          xattr -p com.apple.quarantine "$APP"
+          step="$(brew info --cask "$CASK" | sed -n 's/^ *\(xattr -dr .*\)$/\1/p')"
+          test -n "$step"
+          echo "+ $step"
+          bash -euc "$step"
+          if xattr -p com.apple.quarantine "$APP" 2>/dev/null; then
+            echo "::error::still quarantined"; exit 1
+          fi
+      - name: Run the installed app's daemon binary
+        run: |
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          "$APP/Contents/MacOS/roastmcp" --help

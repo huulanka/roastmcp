@@ -32,7 +32,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg"],
+    "targets": ["app", "dmg", "nsis", "appimage", "deb"],
     "category": "Utility",
     "shortDescription": "Coffee roasting with an AI interface (MCP)",
     "copyright": "Apache-2.0",
@@ -48,7 +48,9 @@
       "../dist/": "ui/"
     },
     "macOS": {
-      "minimumSystemVersion": "14.0"
+      "minimumSystemVersion": "14.0",
+      "signingIdentity": "-",
+      "hardenedRuntime": false
     }
   }
 }
