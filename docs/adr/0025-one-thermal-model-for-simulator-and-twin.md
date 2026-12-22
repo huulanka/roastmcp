@@ -50,3 +50,23 @@ The model keeps its known limits: the turning point comes about 12 s late and
 a few degrees high, and it was fitted only to batches of about 200 g. The
 batch weight is an input, but other weights are extrapolation until roasts
 confirm them.
+
+## Amendment: calibration and what it achieves (2026-12-22)
+- `roast_twin::fit_machine` fits eleven quantities of the model to a machine's
+  roasts, starting from the defaults and leaving them only as far as the roasts
+  ask for. `fit_lot` then corrects three of them a little per green coffee.
+  More free quantities were tried and predicted unseen roasts no better.
+- An `Observer` (an extended Kalman filter) follows a running roast from the
+  probe: it estimates the drum, the beans and the heat the model does not
+  explain, and forecasts from there.
+- `roastmcp twin eval` leaves each roast out once and predicts it. The results
+  are in [research/twin-accuracy.md](../research/twin-accuracy.md).
+
+The goals set before the measurement were: from dry end on, the temperature
+four minutes ahead at most 3 °C RMS off, and the time of DROP within 20 s in
+80 % of the forecasts. The first is met (2.1 °C), the second is missed (39 %).
+Near DROP the curves rise by about 4 °C/min, so 20 s are only 1.3 °C, which is
+less than the model's error. A time of DROP is therefore never shown as one
+number without its spread.
+
+The simulator keeps its default parameters: the autopilot is tested on them.

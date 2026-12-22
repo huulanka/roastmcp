@@ -1875,6 +1875,8 @@ name = "roast-twin"
 version = "1.33.0"
 dependencies = [
  "roast-core",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1917,6 +1919,7 @@ dependencies = [
  "roast-core",
  "roast-driver",
  "roast-store",
+ "roast-twin",
  "roastd",
  "serde_json",
  "tempfile",
