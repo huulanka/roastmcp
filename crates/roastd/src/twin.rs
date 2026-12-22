@@ -36,8 +36,13 @@ const POINT_EVERY_S: usize = 5;
 const LONGEST_S: f64 = 1800.0;
 /// Before this the probe still falls from the preheat to the beans, s.
 const TURNING_BY_S: f64 = 60.0;
-const DEFAULT_BATCH_G: f64 = 200.0;
+pub(crate) const DEFAULT_BATCH_G: f64 = 200.0;
 const DEFAULT_AIR_PCT: f64 = 20.0;
+/// How far 80 % of the live forecasts were off after 1, 2, 3 and 4 minutes on
+/// a real Cubean+ (docs/research/twin-accuracy.md). The simulator shows them
+/// too: it is its own model, and an exact forecast would teach the wrong
+/// thing.
+const MEASURED_SPREAD_C: [f64; 4] = [1.3, 2.1, 2.5, 2.6];
 
 /// `POST /api/twin/preview`.
 #[derive(Debug, Clone, Deserialize)]
@@ -99,6 +104,58 @@ struct Fitted {
     cases: Vec<Case>,
     /// ± °C per [`SPREAD_EVERY_S`]; empty without a fit.
     spread: Vec<f64>,
+    /// ± °C of a live forecast after 1, 2, 3 and 4 minutes.
+    live: [f64; 4],
+}
+
+/// What a live forecast needs: the model, and how far to trust it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct LiveModel {
+    pub(crate) calibration: Calibration,
+    ahead: [f64; 4],
+    spread: Vec<f64>,
+}
+
+impl LiveModel {
+    /// The simulator runs on the default parameters.
+    pub(crate) fn simulator() -> Self {
+        LiveModel {
+            calibration: Calibration::default(),
+            ahead: MEASURED_SPREAD_C,
+            spread: Vec::new(),
+        }
+    }
+
+    /// ± °C, `ahead` seconds from now, at `since` seconds after CHARGE.
+    /// Beyond four minutes nothing was measured: there it is at least as wide
+    /// as the preview's, which knows nothing of the roast.
+    pub(crate) fn spread(&self, ahead: usize, since: f64) -> f64 {
+        let minutes = ahead as f64 / 60.0;
+        let known = |i: usize| {
+            if i == 0 {
+                0.0
+            } else {
+                self.ahead[i.min(4) - 1]
+            }
+        };
+        let i = minutes as usize;
+        let near = known(i) + (known(i + 1) - known(i)) * minutes.fract();
+        if i < 4 {
+            return near;
+        }
+        spread_at(&self.spread, since as usize + ahead).map_or(near, |s| s.max(near))
+    }
+}
+
+impl Fitted {
+    fn of_lot(&self, lot: Option<Uuid>) -> Vec<&Recording> {
+        let lot = lot.map(|id| id.to_string());
+        self.cases
+            .iter()
+            .filter(|c| lot.is_some() && c.lot == lot)
+            .map(|c| &c.recording)
+            .collect()
+    }
 }
 
 /// Fits the model when needed and keeps the last fit.
@@ -134,13 +191,7 @@ impl Twin {
             return Err(Fail::bad("batch_g must be between 20 and 5000"));
         }
         let fitted = self.fitted(machine)?;
-        let lot = req.lot_id.map(|id| id.to_string());
-        let of_lot: Vec<&Recording> = fitted
-            .cases
-            .iter()
-            .filter(|c| lot.is_some() && c.lot == lot)
-            .map(|c| &c.recording)
-            .collect();
+        let of_lot = fitted.of_lot(req.lot_id);
         let calibrated = !fitted.spread.is_empty();
         let calibration = if calibrated {
             fit_lot(&fitted.calibration, &of_lot)
@@ -172,6 +223,24 @@ impl Twin {
         })
     }
 
+    /// The model for a roast on `machine`; `None` while the machine has too
+    /// few roasts to say how far a forecast is off. Slow like `preview`.
+    pub(crate) fn live(&self, machine: &str, lot: Option<Uuid>) -> Result<Option<LiveModel>, Fail> {
+        if machine == "simulator" {
+            return Ok(Some(LiveModel::simulator()));
+        }
+        let fitted = self.fitted(machine)?;
+        if fitted.spread.is_empty() {
+            return Ok(None);
+        }
+        let of_lot = fitted.of_lot(lot);
+        Ok(Some(LiveModel {
+            calibration: fit_lot(&fitted.calibration, &of_lot),
+            ahead: fitted.live,
+            spread: fitted.spread.clone(),
+        }))
+    }
+
     fn fitted(&self, machine: &str) -> Result<Fitted, Fail> {
         // Held while fitting: a second question waits for the same answer
         // instead of computing it again.
@@ -200,11 +269,11 @@ impl Twin {
             .take(MOST_ROASTS)
             .collect();
         let start = Calibration::default();
-        let (calibration, spread) = if cases.len() >= FEWEST_ROASTS {
+        let (calibration, (spread, live)) = if cases.len() >= FEWEST_ROASTS {
             let all: Vec<&Recording> = cases.iter().map(|c| &c.recording).collect();
-            (fit_machine(&start, &all), spread(&start, &cases))
+            (fit_machine(&start, &all), spreads(&start, &cases))
         } else if machine == HOME_MACHINE {
-            (start, Vec::new())
+            (start, (Vec::new(), MEASURED_SPREAD_C))
         } else {
             return Err(Fail::conflict(
                 format!(
@@ -220,6 +289,7 @@ impl Twin {
             calibration,
             cases,
             spread,
+            live,
         };
         *kept = Some(fitted.clone());
         Ok(fitted)
@@ -242,9 +312,10 @@ fn is_on(roast: &Roast, machine: &str) -> bool {
         && machine.split('-').all(|w| words.contains(&w))
 }
 
-/// How far the roasts strayed from what was predicted for them, per
-/// [`SPREAD_EVERY_S`]. Few roasts last long: the last known value goes on.
-fn spread(start: &Calibration, cases: &[Case]) -> Vec<f64> {
+/// How far the roasts strayed from what was predicted for them: before the
+/// roast per [`SPREAD_EVERY_S`] (few roasts last long: the last known value
+/// goes on), and live after 1, 2, 3 and 4 minutes.
+fn spreads(start: &Calibration, cases: &[Case]) -> (Vec<f64>, [f64; 4]) {
     let outcomes = leave_one_out(start, cases);
     let mut out: Vec<f64> = Vec::new();
     for i in 0..=(LONGEST_S as usize / SPREAD_EVERY_S) {
@@ -263,7 +334,14 @@ fn spread(start: &Calibration, cases: &[Case]) -> Vec<f64> {
         };
         out.push(s);
     }
-    out
+    let mut live = MEASURED_SPREAD_C;
+    for (i, l) in live.iter_mut().enumerate() {
+        let errors: Vec<f64> = outcomes.iter().flat_map(|o| o.ahead_c[i].clone()).collect();
+        if errors.len() >= FEWEST_ROASTS {
+            *l = within(&errors, SPREAD_SHARE);
+        }
+    }
+    (out, live)
 }
 
 fn spread_at(spread: &[f64], t: usize) -> Option<f64> {
@@ -272,6 +350,79 @@ fn spread_at(spread: &[f64], t: usize) -> Option<f64> {
     let b = spread.get(i + 1).copied().unwrap_or(a);
     let f = (t % SPREAD_EVERY_S) as f64 / SPREAD_EVERY_S as f64;
     Some(a + (b - a) * f)
+}
+
+/// Follows a recipe through a predicted curve with the same runner as a real
+/// roast. An event comes where the curve reaches its temperature.
+pub(crate) struct RecipeAhead {
+    recipe: Option<RecipeRun>,
+    current: ActuatorValues,
+    events: Vec<(EventKind, f64)>,
+    marks: Vec<(EventKind, f64)>,
+    last_bt: Option<f64>,
+}
+
+impl RecipeAhead {
+    /// `events` happened already (s since CHARGE); `marks` are the
+    /// temperatures of those to come. Without a recipe `current` stays.
+    pub(crate) fn new(
+        recipe: Option<RecipeRun>,
+        current: ActuatorValues,
+        events: Vec<(EventKind, f64)>,
+        marks: Vec<(EventKind, f64)>,
+    ) -> Self {
+        RecipeAhead {
+            recipe,
+            current,
+            events,
+            marks,
+            last_bt: None,
+        }
+    }
+
+    fn time_of(&self, kind: EventKind) -> Option<f64> {
+        self.events
+            .iter()
+            .find(|(k, _)| *k == kind)
+            .map(|(_, t)| *t)
+    }
+
+    /// Burner and air from `t` on, when the probe reads `bt`. Asked in the
+    /// order of time.
+    pub(crate) fn controls(&mut self, t: f64, bt: f64) -> (f64, f64) {
+        let rising = self.last_bt.replace(bt).is_some_and(|last| bt > last);
+        if self.time_of(EventKind::TurningPoint).is_none() {
+            if t >= TURNING_BY_S && rising {
+                self.events.push((EventKind::TurningPoint, t));
+            }
+        } else {
+            for i in 0..self.marks.len() {
+                let (kind, at) = self.marks[i];
+                if bt >= at && self.time_of(kind).is_none() {
+                    self.events.push((kind, t));
+                }
+            }
+        }
+        if let Some(run) = &mut self.recipe {
+            run.update(&RecipeInput {
+                since_charge: t,
+                bt: Some(bt),
+                events: &self.events,
+                current: &self.current,
+            });
+            let due: Vec<(usize, PlannedAction)> = run
+                .to_apply(t)
+                .iter()
+                .map(|step| (step.step, step.action))
+                .collect();
+            for (step, action) in due {
+                let before = self.current.insert(action.actuator, action.value);
+                run.sent(step, before, action.value);
+            }
+        }
+        let value = |a| self.current.get(&a).copied().unwrap_or(0.0);
+        (value(Actuator::Burner), value(Actuator::Air))
+    }
 }
 
 /// A roast that only took place in the model.
@@ -309,57 +460,31 @@ fn simulate(c: &Calibration, target: &ProfileTarget, batch_kg: f64) -> Result<Ru
     current.insert(Actuator::Air, air);
     current.insert(Actuator::Burner, c.params.holding_burner(charge, air));
 
-    let mut runner = RecipeRun::new(&target.actions);
-    let mut events: Vec<(EventKind, f64)> = Vec::new();
+    let mut ahead = RecipeAhead::new(
+        Some(RecipeRun::new(&target.actions)),
+        current,
+        Vec::new(),
+        vec![
+            (EventKind::DryEnd, m.dry_end.bt),
+            (EventKind::FirstCrackStart, m.first_crack.bt),
+        ],
+    );
     let mut state = c.at_charge(charge, batch_kg);
     let mut bt = Vec::new();
     for s in 0..=drop_s.round() as usize {
-        let (t, now) = (s as f64, state.probe_c);
-        let rising = bt.last().is_some_and(|last| now > *last);
-        bt.push(now);
-        let has = |events: &[(EventKind, f64)], k| events.iter().any(|(e, _)| *e == k);
-        if !has(&events, EventKind::TurningPoint) {
-            if t >= TURNING_BY_S && rising {
-                events.push((EventKind::TurningPoint, t));
-            }
-        } else {
-            for (kind, at) in [
-                (EventKind::DryEnd, m.dry_end.bt),
-                (EventKind::FirstCrackStart, m.first_crack.bt),
-            ] {
-                if now >= at && !has(&events, kind) {
-                    events.push((kind, t));
-                }
-            }
-        }
-        runner.update(&RecipeInput {
-            since_charge: t,
-            bt: Some(now),
-            events: &events,
-            current: &current,
-        });
-        let due: Vec<(usize, PlannedAction)> = runner
-            .to_apply(t)
-            .iter()
-            .map(|step| (step.step, step.action))
-            .collect();
-        for (step, action) in due {
-            let before = current.insert(action.actuator, action.value);
-            runner.sent(step, before, action.value);
-        }
-        let value = |a| current.get(&a).copied().unwrap_or(0.0);
+        bt.push(state.probe_c);
+        let (burner, air) = ahead.controls(s as f64, state.probe_c);
         let inputs = Inputs {
-            burner: value(Actuator::Burner),
-            air: value(Actuator::Air),
+            burner,
+            air,
             batch_kg,
         };
         state = advance(&c.params, state, &inputs, 1.0);
     }
-    let time_of = |kind| events.iter().find(|(k, _)| *k == kind).map(|(_, t)| *t);
     Ok(Run {
         bt,
-        dry_end_s: time_of(EventKind::DryEnd),
-        first_crack_s: time_of(EventKind::FirstCrackStart),
+        dry_end_s: ahead.time_of(EventKind::DryEnd),
+        first_crack_s: ahead.time_of(EventKind::FirstCrackStart),
     })
 }
 
@@ -374,7 +499,7 @@ fn at_start(actions: &[PlannedAction], actuator: Actuator) -> Option<f64> {
         .map(|a| a.value)
 }
 
-fn round1(v: f64) -> f64 {
+pub(crate) fn round1(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
 }
 

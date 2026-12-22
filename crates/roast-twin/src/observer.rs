@@ -153,15 +153,19 @@ impl Observer {
     }
 
     /// The probe over the next `seconds`, one value per second starting one
-    /// second from now, with the burner and air that `controls` gives for each
-    /// second from now.
+    /// second from now. `controls` gives burner and air for each second, asked
+    /// with the seconds from now and what the probe reads then.
     #[must_use]
-    pub fn forecast(&self, seconds: usize, controls: impl Fn(usize) -> (f64, f64)) -> Vec<f64> {
+    pub fn forecast(
+        &self,
+        seconds: usize,
+        mut controls: impl FnMut(usize, f64) -> (f64, f64),
+    ) -> Vec<f64> {
         let mut state = self.state;
         let mut extra = self.extra_w;
         (0..seconds)
             .map(|s| {
-                let (burner, air) = controls(s);
+                let (burner, air) = controls(s, state.probe_c);
                 state = self.moved(state, extra, burner, air, 1.0);
                 extra *= (-1.0 / self.trust.extra_fades_s).exp();
                 state.probe_c

@@ -312,8 +312,9 @@ The simulated driver runs on this model today and adds a clock with a speed
 factor, actuators, events and probe noise. `roastd::twin` fits the same model
 to the machine's recorded roasts, with small corrections per green coffee lot,
 and previews a recipe with the range its errors on left-out roasts give
-(Profile tab, `POST /api/twin/preview`, `simulate_recipe`). A forecast of the
-running roast is planned. The twin only predicts; it never commands an
+(Profile tab, `POST /api/twin/preview`, `simulate_recipe`). While a
+roast runs, `engine::forecast` follows it and shows the next minutes and the
+window for DROP. The twin only predicts; it never commands an
 actuator.
 
 The **3D view** (three.js through React Three Fiber) is driven by the same data,

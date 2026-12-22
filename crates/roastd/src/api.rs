@@ -35,8 +35,6 @@ pub struct AppState {
     pub archive: Archive,
     /// The database (ADR 0003).
     pub store: Arc<roast_store::Store>,
-    /// The digital twin (ADR 0025).
-    pub twin: Arc<crate::twin::Twin>,
     /// Signalled by `POST /api/shutdown`.
     pub shutdown: Arc<tokio::sync::Notify>,
 }
@@ -1210,7 +1208,7 @@ async fn twin_preview(
     State(st): State<AppState>,
     Json(req): Json<crate::twin::PreviewReq>,
 ) -> ApiResult<crate::twin::Preview> {
-    blocking_fail(move || st.twin.preview(&req)).await
+    blocking_fail(move || st.engine.twin.preview(&req)).await
 }
 
 async fn profile_version_add(

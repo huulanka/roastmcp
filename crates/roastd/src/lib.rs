@@ -186,7 +186,6 @@ pub async fn run(opts: DaemonOptions) -> anyhow::Result<()> {
         token: Arc::from(token.as_str()),
         archive: files::Archive::new(Arc::clone(&store), roasts_dir),
         store: Arc::clone(&store),
-        twin: Arc::new(twin::Twin::new(Arc::clone(&store))),
         shutdown: shutdown.clone(),
     };
     // The daily backup (ADR 0003); a roast being saved makes one as well.

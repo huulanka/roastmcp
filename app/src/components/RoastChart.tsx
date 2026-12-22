@@ -175,14 +175,19 @@ export function RoastChart({
             if (zoomRef.current) return zoomRef.current;
             const lo = Number.isFinite(min) ? min : 0;
             const hi = Number.isFinite(max) ? max : 0;
-            const ahead = overlayRef.current.projected?.x ?? -Infinity;
+            const ahead =
+              overlayRef.current.projected?.x ??
+              (overlayRef.current.now ? forecastRef.current.at(-1)?.t : undefined) ??
+              -Infinity;
             const end = Math.max(hi + 5, ahead + AHEAD_S);
             if (viewRef.current === "follow") {
               // Follow the latest live sample, not the end of a reference ahead of it.
               const now = overlayRef.current.now?.x ?? hi;
               const right = Math.max(now + 5, ahead + AHEAD_S);
-              if (right - lo > FOLLOW_SPAN_S) return [right - FOLLOW_SPAN_S, right];
-              return [Math.min(lo, 0), Math.max(lo + FOLLOW_SPAN_S, 60)];
+              // A long look ahead must not push out what just happened.
+              const span = FOLLOW_SPAN_S + Math.max(0, ahead - now - 60);
+              if (right - lo > span) return [right - span, right];
+              return [Math.min(lo, 0), Math.max(lo + span, 60)];
             }
             return [Math.min(lo, 0), Math.max(end, minSpanS, 60)];
           },
@@ -451,7 +456,7 @@ export function RoastChart({
               ctx.setLineDash([]);
             }
             if (o.now && o.target) {
-              const from = u.valToPos(o.projected?.x ?? o.now.x, "x", true);
+              const from = u.valToPos(o.projected?.x ?? fc.at(-1)?.t ?? o.now.x, "x", true);
               const y = u.valToPos(o.target.bt, "bt", true);
               if (y >= top && y <= top + height && from < left + width) {
                 ctx.strokeStyle = accent;
@@ -465,8 +470,10 @@ export function RoastChart({
                 ctx.fillStyle = css("--brand-text");
                 ctx.font = uiFont(13 * dpr);
                 ctx.textAlign = "right";
-                ctx.textBaseline = "bottom";
-                ctx.fillText(o.target.label, left + width - 2 * dpr, y - 6 * dpr);
+                // Clear of a forecast that ends above the target.
+                const under = (fc.at(-1)?.bt ?? -Infinity) >= o.target.bt;
+                ctx.textBaseline = under ? "top" : "bottom";
+                ctx.fillText(o.target.label, left + width - 2 * dpr, y + (under ? 6 : -6) * dpr);
                 ctx.textAlign = "left";
               }
             }

@@ -963,4 +963,9 @@ export const de: Record<string, string> = {
   "more heat from {{time}}": "mehr Hitze ab {{time}}",
   "less heat from {{time}}": "weniger Hitze ab {{time}}",
   "same burner steps": "gleiche Brennerschritte",
+  "In {{n}} minutes": "In {{n}} Minuten",
+  Forecast: "Vorhersage",
+  "from {{time}} at the earliest": "frühestens {{time}}",
+  "with this recipe": "mit diesem Rezept",
+  "if nothing changes": "wenn nichts geändert wird",
 };
