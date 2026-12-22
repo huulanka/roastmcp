@@ -1,0 +1,15 @@
+{
+  "name": "roastmcp-site",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "images": "mkdir -p public/images && cp ../docs/images/* public/images/",
+    "dev": "npm run images && vitepress dev",
+    "build": "npm run images && vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "2.0.0-alpha.21"
+  }
+}

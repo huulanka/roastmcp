@@ -167,6 +167,9 @@ cd app && npx tauri build --bundles app
 
 ## Documentation
 
+The [website](https://huulanka.github.io/roastmcp/) has the guide for people who
+roast. The technical documents are here:
+
 - [First roast on real hardware](docs/first-roast.md) · [Safety](docs/safety.md)
 - [Architecture](docs/architecture.md) · [API](docs/api.md) ·
   [Decisions](docs/adr/)

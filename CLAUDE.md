@@ -53,6 +53,7 @@ cargo test --workspace
 cd app && npm ci && npm run build      # frontend
 cd app && npm run tauri dev             # desktop app in development (builds UI + sidecar)
 cargo clippy --manifest-path app/src-tauri/Cargo.toml -- -D warnings   # desktop shell
+cd site && npm ci && npm run dev        # website (guide for people who roast)
 cargo run -p roastmcp -- daemon --simulator   # daemon with the simulator
 cargo run -p roastmcp -- daemon --demo        # … with invented data, in a folder of its own
 ```
