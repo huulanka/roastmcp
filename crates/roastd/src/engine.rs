@@ -103,6 +103,8 @@ pub struct EngineOptions {
     pub profiles_path: PathBuf,
     /// Simulator speed factor.
     pub sim_speed: f64,
+    /// A demo connects to the simulator only, never to a roaster.
+    pub demo: bool,
 }
 
 /// An API failure.
@@ -1873,6 +1875,12 @@ impl Engine {
 
     /// Connects to the simulator or a serial port.
     pub fn connect(&mut self, req: ConnectReq) -> Result<Snapshot, Fail> {
+        if self.opts.demo && !req.simulator {
+            return Err(Fail::conflict(
+                "the demo runs with the simulator only; start RoastMCP normally for a roaster",
+                None,
+            ));
+        }
         self.disconnect_inner();
         let (profile, driver, port, scale): (MachineProfile, Box<dyn RoasterDriver>, _, f64) =
             if req.simulator {
@@ -3457,6 +3465,7 @@ mod tests {
             control_path: dir.join("control.json"),
             profiles_path: dir.join("profiles.json"),
             sim_speed: 10.0,
+            demo: false,
         }
     }
 
@@ -3572,6 +3581,25 @@ mod tests {
         let fc = s.first_crack.unwrap();
         assert_eq!(fc.basis, roast_core::CrackBasis::Roasts);
         assert!((fc.bt - 197.0).abs() < 1e-9);
+    }
+
+    #[tokio::test]
+    async fn a_demo_never_connects_to_a_roaster() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut o = options(dir.path());
+        o.demo = true;
+        let h = start(o);
+        let port = |simulator| -> ConnectReq {
+            serde_json::from_value(serde_json::json!({
+                "simulator": simulator, "port": "/dev/cu.nothing-here"
+            }))
+            .unwrap()
+        };
+        let real = port(false);
+        let e = h.call(move |e| e.connect(real)).await.unwrap().unwrap_err();
+        assert_eq!(e.status, 409);
+        let sim = port(true);
+        assert!(h.call(move |e| e.connect(sim)).await.unwrap().is_ok());
     }
 
     /// The live curve says the beans were at 150 °C before recording time

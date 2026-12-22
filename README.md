@@ -98,6 +98,10 @@ that can be imported from Artisan `.aset` files. The first validated machine
 is the **Skywalker Cubean+** over Bluetooth. A built-in simulator lets you try
 everything without a roaster.
 
+`roastmcp daemon --demo` starts the simulator with invented coffees, roasts and
+profiles in a data folder of its own. It never touches your data and never
+connects to a roaster.
+
 macOS is the officially supported platform. Windows and Linux builds are
 provided as a preview until they have been confirmed on real hardware.
 

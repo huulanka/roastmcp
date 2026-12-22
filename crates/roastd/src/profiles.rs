@@ -44,8 +44,8 @@ pub struct VersionInfo {
 #[derive(Debug, Clone, Serialize)]
 pub struct ProfileDetail {
     #[serde(flatten)]
-    profile: Profile,
-    versions: Vec<ProfileVersion>,
+    pub(crate) profile: Profile,
+    pub(crate) versions: Vec<ProfileVersion>,
 }
 
 /// Body of `POST /api/profiles`.
