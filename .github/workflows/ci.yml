@@ -101,6 +101,9 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
+    outputs:
+      # The new tag, or empty when the push released nothing.
+      tag: ${{ steps.release.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -116,7 +119,38 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The previous release may have committed its cask to main while this
+      # commit was being tested. semantic-release publishes nothing from a
+      # branch that is behind, so take that commit in; anything else that
+      # landed since brings its own CI run and releases there.
+      - name: Take in the cask of the previous release
+        run: |
+          git fetch origin main
+          if git diff --quiet HEAD FETCH_HEAD -- . ':(exclude)Casks'; then
+            git merge --ff-only FETCH_HEAD
+          fi
       - name: Release
+        id: release
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
-        run: npx semantic-release
+        run: |
+          before="$(git rev-parse HEAD)"
+          npx semantic-release
+          # A release adds a tagged commit; without one HEAD has not moved.
+          if [ "$(git rev-parse HEAD)" != "$before" ]; then
+            tag="$(git tag --points-at HEAD --list 'v*')"
+            [ -n "$tag" ] || { echo "::error::the release commit has no tag"; exit 1; }
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Called from here because a release made with the workflow token does not
+  # trigger other workflows (ADR 0009).
+  release-app:
+    name: Release app
+    needs: release
+    if: needs.release.outputs.tag != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-app.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
