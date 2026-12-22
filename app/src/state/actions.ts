@@ -63,6 +63,11 @@ export async function markEvent(kind: EventKind): Promise<void> {
   }
 }
 
+/** Says yes to the heard crack the app asks about. */
+export async function confirmHeard(kind: EventKind): Promise<void> {
+  await attempt(() => api.confirmHeard(kind));
+}
+
 /**
  * Opens the weight dialog whenever a roast that had its CHARGE ends: a DROP
  * marked or detected by the daemon (which saves at once), or "End recording".

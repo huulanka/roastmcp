@@ -1,4 +1,4 @@
-# ADR 0021: The daemon hears first and second crack and marks them; the person's mark wins
+# ADR 0021: The daemon hears first and second crack and asks; the person's mark wins
 
 ## Status
 Accepted (2026-11-14). Built in steps, one pull request each (see
@@ -80,7 +80,10 @@ A single pop says little; the rate says a lot.
   pops from the first reading at 175 °C on count toward the series
   (amended 2026-11-29: a lot's window could reach down to 170 °C, and the
   person's rule is "first crack only after dry end and from about 175 °C";
-  the roaster's real first cracks came at 175 °C and above).
+  the roaster's real first cracks came at 175 °C and above). The first
+  counted reading must also lie inside the lot's window (amended 2026-12-22:
+  in TZUT-004 a series that began at 182 °C, below where this lot had ever
+  cracked, was believed as soon as the beans were inside the window).
 - **First crack end**: after first crack, the last pop before 30 s without
   a crack-band pop; marked once the 30 s have passed. The pops are counted
   from the first crack that is marked now: an undone or moved start leaves
@@ -99,8 +102,34 @@ outside 170–205 (amended 2026-11-18; before, the mean of three roasts ± 12 °
 detector marks included). The same numbers give the prediction
 (§7). They live in `roast-core::crack`.
 
-### 5. The heard crack is marked; the person's mark wins
-A heard crack is set as an event with origin `detector`, with a gong and a
+### 5. A heard crack is a question; the person's mark wins
+**Amended 2026-12-22.** The default mode is **ask**. In TZUT-004 the detector
+marked first crack at 6:50 and 182.0 °C, where this lot had cracked at
+190.7–194.6 °C before; the recipe and the autopilot followed, and the bean
+cooling came on more than two minutes early. On the roaster's recordings it
+hit one of six marks within ±10 s. So a heard first or second crack start
+only rings the gong and asks: "First crack? 6:50 · 182.0 °C".
+
+- **Yes** marks it as the person's own mark (origin `human`) at the first pop
+  of the series. Only then do the recipe, the autopilot and the bean cooling
+  follow.
+- **No** keeps it with the roast as declined, and the detector listens on. It
+  needs a new series of pops to ask again. Undoing the mark counts as a no.
+- The question stays until it is answered or somebody marks that crack.
+- An AI sees the question and cannot answer it.
+- A first crack end after a marked start is still marked without asking.
+- Measured on the seven kept recordings: with the window's lower edge as the
+  start (§3), the false crack of TZUT-004 (6:50, 182 °C) is no longer heard
+  at normal sensitivity; at high it is still heard, at 7:15 and 185.5 °C.
+  The hits did not change: of six marked roasts one lies within ±10 s
+  (TZUT-003, +2 s), one is 30 s late and four are not heard. The question
+  protects from false alarms; it does not find the cracks the microphone
+  misses.
+- Settings that said "mark", the old default, become "ask" once; whoever
+  chooses "mark" afterwards keeps it.
+
+The rest of this section and §6 describe mode **mark**, which can still be
+chosen. There a heard crack is set as an event with origin `detector`, with a gong and a
 banner in the app: "First crack heard and marked: 7:41 · 195.1 °C", with
 **Undo** and **Mark now**.
 
@@ -146,7 +175,8 @@ carries the temperature, the window and what it is based on.
 - A microphone pill above the curve: listening, the pops of the last 20 s,
   or why it does not listen (off, no permission, no device). Its bars fill
   only with the pops that count toward first crack (`fc_pops_20s`); before
-  first crack may be heard it says "From 175 °C" and shows no bars
+  first crack may be heard it says "From 175 °C" (or where the
+  lot's window begins) and shows no bars
   (amended 2026-11-29: in TZUT-001 the pops of loading the beans filled the
   bars right at CHARGE, which looked like first crack being detected).
 - A strip of pops under the curve, with the series that made the mark.
@@ -154,7 +184,7 @@ carries the temperature, the window and what it is based on.
   a logarithmic axis 100 Hz–16 kHz, the two bands shaded, pops as bright
   streaks, the rate against its threshold. Detection runs the same whether
   the curve or the sound view is shown.
-- Settings: device, mode (mark / show / off), sensitivity, a calibration
+- Settings: device, mode (ask / mark / show / off), sensitivity, a calibration
   per air level, and recording the sound.
 - The archive shows the pops of a saved roast, "heard 7:41 / marked 7:43".
 

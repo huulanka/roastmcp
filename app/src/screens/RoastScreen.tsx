@@ -61,6 +61,7 @@ import {
   attempt,
   clearJustSaved,
   emergencyStop,
+  confirmHeard,
   markEvent,
   useJustSaved,
 } from "@/state/actions.ts";
@@ -308,9 +309,10 @@ export function RoastScreen({ onConnect }: { onConnect: () => void }) {
 
   const action = snapshot ? nextAction(snapshot.state, connected, snapshot.events) : null;
   const runPrimary = () => {
-    // Right after a heard crack, Enter marks it anew: the person's mark wins.
+    // Right after a heard crack, Enter answers "yes" at the time it was
+    // heard, or marks it anew: the person's mark wins.
     if (banner?.enter) {
-      void markEvent(banner.kind);
+      void (banner.state === "ask" ? confirmHeard(banner.kind) : markEvent(banner.kind));
       return;
     }
     if (!action) return;

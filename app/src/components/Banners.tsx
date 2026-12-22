@@ -169,7 +169,7 @@ export function AlarmWatcher() {
       const age = Date.now() - Date.parse(a.at);
       if (first && age > 30_000) continue;
       // A heard crack has its own banner on the roast screen, and a gong.
-      if (a.kind === "crack_heard") {
+      if (a.kind === "crack_heard" || a.kind === "crack_asked") {
         gong(false);
         continue;
       }

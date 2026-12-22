@@ -23,8 +23,11 @@ const SILENT_AFTER: Duration = Duration::from_secs(3);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AudioMode {
-    /// Marks heard cracks (origin `detector`); the person's mark wins.
+    /// Asks the person whether it was the crack; nothing follows a heard
+    /// crack until they say so.
     #[default]
+    Ask,
+    /// Marks heard cracks (origin `detector`); the person's mark wins.
     Mark,
     /// Shows the pops and the rate, marks nothing.
     Show,
@@ -44,14 +47,33 @@ pub struct AudioSettings {
     pub record: bool,
 }
 
-/// The settings, from the database or the defaults.
+/// Set once stored settings from before [`AudioMode::Ask`] were changed.
+const ASK_KEY: &str = "audio_ask_introduced";
+
+/// The settings, from the database or the defaults. Settings from before
+/// [`AudioMode::Ask`] that say "mark" become "ask", once: that was the
+/// default then, and heard cracks were wrong too often (ADR 0021 §5). A
+/// person who chooses "mark" afterwards keeps it.
 #[must_use]
 pub fn load_settings(store: &roast_store::Store) -> AudioSettings {
-    store
+    let mut settings = store
         .setting::<AudioSettings>(SETTINGS_KEY)
         .ok()
         .flatten()
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let introduced = store.setting::<bool>(ASK_KEY).ok().flatten() == Some(true);
+    if !introduced {
+        if settings.mode == AudioMode::Mark {
+            settings.mode = AudioMode::Ask;
+        }
+        let saved = store
+            .set_setting(SETTINGS_KEY, &settings)
+            .and_then(|()| store.set_setting(ASK_KEY, &true));
+        if let Err(e) = saved {
+            tracing::warn!("the audio settings could not be saved: {e}");
+        }
+    }
+    settings
 }
 
 /// The names of the input devices.
@@ -374,9 +396,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn settings_default_to_marking_with_the_default_microphone() {
+    fn stored_marking_becomes_asking_once() {
+        let store = roast_store::Store::in_memory().unwrap();
+        let old = AudioSettings {
+            mode: AudioMode::Mark,
+            record: true,
+            ..AudioSettings::default()
+        };
+        store.set_setting(SETTINGS_KEY, &old).unwrap();
+        let s = load_settings(&store);
+        assert_eq!((s.mode, s.record), (AudioMode::Ask, true));
+        // Chosen afterwards, marking stays.
+        store.set_setting(SETTINGS_KEY, &old).unwrap();
+        assert_eq!(load_settings(&store).mode, AudioMode::Mark);
+    }
+
+    #[test]
+    fn settings_default_to_asking_with_the_default_microphone() {
         let s: AudioSettings = serde_json::from_str("{}").unwrap();
-        assert_eq!(s.mode, AudioMode::Mark);
+        assert_eq!(s.mode, AudioMode::Ask);
         assert_eq!(s.device, None);
         assert!(!s.record);
         let s: AudioSettings = serde_json::from_str(r#"{"mode":"show"}"#).unwrap();

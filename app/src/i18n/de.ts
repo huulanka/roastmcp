@@ -861,13 +861,27 @@ export const de: Record<string, string> = {
     "Nur Stille: Erlaube RoastMCP das Mikrofon unter Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon.",
   "The microphone does not work.": "Das Mikrofon funktioniert nicht.",
   "When it hears a crack": "Wenn es einen Crack hört",
-  "Mark it": "Markieren",
+  "Mark it": "Selbst setzen",
   "Only show": "Nur zeigen",
   "First and second crack are marked when heard, after dry end and between 175 and 205 °C. Your own mark always wins.":
     "1. und 2. Crack werden markiert, sobald sie zu hören sind, nach dem Trocknen und zwischen 175 und 205 °C. Deine eigene Marke gewinnt immer.",
-  "From 175 °C": "Ab 175 °C",
-  "Microphone: listens for first crack after dry end, from 175 °C. Open the settings":
-    "Mikrofon: hört ab Trocknungsende und 175 °C auf den 1. Crack. Einstellungen öffnen",
+  "From {{bt}} °C": "Ab {{bt}} °C",
+  "{{name}}? {{at}}": "{{name}}? {{at}}",
+  "{{name}} set: {{at}}": "{{name}} gesetzt: {{at}}",
+  "Earlier than usual (about {{bt}} °C). The recipe waits for you.":
+    "Früher als erwartet (etwa {{bt}} °C). Das Rezept wartet auf dich.",
+  "{{n}} pops in 20 s. The recipe waits for you.":
+    "{{n}} Knacks in 20 s. Das Rezept wartet auf dich.",
+  "The recipe goes on from there.": "Das Rezept läuft von dort weiter.",
+  "No, keep listening": "Nein, weiter hören",
+  "Yes, from {{at}}": "Ja, ab {{at}}",
+  "Ask me": "Fragen",
+  "RoastMCP asks, you confirm. Only then do the recipe and the autopilot follow. Your own mark always wins.":
+    "RoastMCP fragt, du bestätigst. Erst dann folgen Rezept und Autopilot. Dein eigener Eintrag gilt immer.",
+  "{{kind}} heard: {{at}} ({{n}} pops). A person confirms it in the app; nothing follows it until then.":
+    "{{kind}} gehört: {{at}} ({{n}} Knacks). Bestätige ihn in der App; vorher folgt nichts daraus.",
+  "Microphone: listens for first crack after dry end, from {{bt}} °C. Open the settings":
+    "Mikrofon: hört ab Trocknungsende und {{bt}} °C auf den 1. Crack. Einstellungen öffnen",
   "The pops and the rate are shown; you mark the cracks yourself.":
     "Knacks und Rate werden gezeigt; die Cracks markierst du selbst.",
   "Nothing is heard.": "Es wird nichts gehört.",

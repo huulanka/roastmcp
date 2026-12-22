@@ -72,6 +72,7 @@ pub fn router(state: AppState, ui_dir: Option<PathBuf>) -> Router {
         .route("/recording/stop", post(recording_stop))
         .route("/events", post(mark_event))
         .route("/events/{kind}", delete(unmark_event))
+        .route("/heard/{kind}", post(confirm_heard).delete(decline_heard))
         .route("/notes", post(note))
         .route("/recipe/adjust", post(recipe_adjust))
         .route("/roasts", get(roasts))
@@ -433,6 +434,23 @@ async fn mark_event(State(st): State<AppState>, Json(b): Json<EventBody>) -> imp
         _ => EventOrigin::Human,
     };
     flat(st.engine.call(move |e| e.mark_event(b.kind, origin)).await)
+}
+
+/// The person's "yes" to a heard crack (ADR 0021 §5). The MCP server has no
+/// tool for it.
+async fn confirm_heard(
+    State(st): State<AppState>,
+    Path(kind): Path<EventKind>,
+) -> impl IntoResponse {
+    flat(st.engine.call(move |e| e.confirm_heard(kind)).await)
+}
+
+/// The person's "no": the detector goes on listening.
+async fn decline_heard(
+    State(st): State<AppState>,
+    Path(kind): Path<EventKind>,
+) -> impl IntoResponse {
+    flat(st.engine.call(move |e| e.decline_heard(kind)).await)
 }
 
 async fn unmark_event(State(st): State<AppState>, Path(kind): Path<String>) -> impl IntoResponse {

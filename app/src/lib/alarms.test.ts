@@ -89,6 +89,15 @@ describe("daemon messages in German", () => {
     );
   });
 
+  it("translates the question about a heard crack", () => {
+    expect(
+      alarmText(
+        "first_crack_start heard: 6:50 · 182.0 °C (5 pops). A person confirms it in the app; nothing follows it until then.",
+        t,
+      ),
+    ).toMatch(/ gehört: 6:50 · 182[.,]0 °C \(5 Knacks\)\. Bestätige ihn in der App/);
+  });
+
   it("leaves unknown messages alone", () => {
     expect(alarmText("Something new happened.", t)).toBe("Something new happened.");
     expect(alarmText("Connected to X. Something new.", t)).toBe("Connected to X. Something new.");

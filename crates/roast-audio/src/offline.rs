@@ -181,6 +181,7 @@ fn context(
                 before(EventKind::TurningPoint),
                 before(EventKind::DryEnd),
             ),
+            expectation.low,
             roast
                 .samples
                 .iter()

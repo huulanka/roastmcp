@@ -178,6 +178,10 @@ export const api = {
   markEvent: (kind: EventKind) =>
     request<RoastEvent>("POST", "/api/events", { kind, origin: "human" }),
   deleteEvent: (kind: EventKind) => request<Snapshot>("DELETE", `/api/events/${kind}`),
+  /** "Yes, that was it": marks the heard crack at its first pop. */
+  confirmHeard: (kind: EventKind) => request<RoastEvent>("POST", `/api/heard/${kind}`),
+  /** "No": the microphone goes on listening. */
+  declineHeard: (kind: EventKind) => request<Snapshot>("DELETE", `/api/heard/${kind}`),
   /** Preheat to `target_c` at `air` % (ADR 0018); the daemon sets the air first as your command. */
   preheat: (target_c: number, air: number | null) =>
     request<Snapshot>("POST", "/api/preheat", air === null ? { target_c } : { target_c, air }),

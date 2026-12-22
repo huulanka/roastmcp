@@ -435,6 +435,8 @@ export interface HeardMark {
   t: number;
   bt?: number | null;
   pops: number;
+  /** The person said it was not the crack. */
+  declined?: boolean;
 }
 /** What the microphone heard during a saved roast. */
 export interface RoastSound {
@@ -445,7 +447,7 @@ export interface RoastSound {
   /** The kept sound file, when keeping the sound was on. */
   file?: string | null;
 }
-export type AudioMode = "mark" | "show" | "off";
+export type AudioMode = "ask" | "mark" | "show" | "off";
 export type Sensitivity = "low" | "normal" | "high";
 /** Listening for cracks, as the snapshot shows it. */
 export interface AudioStatus {
