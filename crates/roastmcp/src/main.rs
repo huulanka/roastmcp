@@ -22,9 +22,13 @@ struct Cli {
 enum Command {
     /// Run the daemon: roaster connection, safety layer, API and web UI.
     Daemon {
-        /// TCP port on 127.0.0.1.
-        #[arg(long, default_value_t = 7878)]
-        port: u16,
+        /// TCP port on 127.0.0.1 (default: 7878, for the demo 7979).
+        #[arg(long)]
+        port: Option<u16>,
+        /// Try RoastMCP without a roaster: invented coffees and roasts, and
+        /// the simulator. Uses its own data folder, never yours.
+        #[arg(long, conflicts_with_all = ["serial", "machine"])]
+        demo: bool,
         /// Connect to the built-in simulator on start.
         #[arg(long, conflicts_with = "serial")]
         simulator: bool,
@@ -277,10 +281,19 @@ fn import(data_dir: &std::path::Path, paths: &[PathBuf]) -> anyhow::Result<()> {
 
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
-    let data_dir = cli.data_dir.unwrap_or_else(roastd::default_data_dir);
+    let demo = matches!(cli.command, Command::Daemon { demo: true, .. });
+    let data_dir = cli.data_dir.unwrap_or_else(if demo {
+        roastd::demo::default_dir
+    } else {
+        roastd::default_data_dir
+    });
+    if demo && daemon_running(&data_dir) {
+        anyhow::bail!("a demo is already running with {}", data_dir.display());
+    }
     match cli.command {
         Command::Daemon {
             port,
+            demo,
             simulator,
             serial,
             machine,
@@ -299,12 +312,13 @@ fn main() -> anyhow::Result<()> {
                 let rt = tokio::runtime::Runtime::new()?;
                 rt.block_on(roastd::run(roastd::DaemonOptions {
                     data_dir,
-                    port,
+                    port: port.unwrap_or(if demo { 7979 } else { 7878 }),
                     machine,
                     ui_dir,
                     simulator,
                     serial_port: serial,
                     sim_speed,
+                    demo,
                 }))
             })?
         }

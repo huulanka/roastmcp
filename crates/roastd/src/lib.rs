@@ -6,6 +6,7 @@ pub mod api;
 pub mod audio;
 pub mod backup;
 pub mod cuppings;
+pub mod demo;
 mod driver_thread;
 pub mod engine;
 pub mod experiments;
@@ -60,6 +61,9 @@ pub struct DaemonOptions {
     pub serial_port: Option<String>,
     /// Simulator speed factor.
     pub sim_speed: f64,
+    /// Invented data and the simulator only (see [`demo`]); `data_dir` is
+    /// the demo's own and starts afresh.
+    pub demo: bool,
 }
 
 /// The default data directory.
@@ -116,6 +120,9 @@ fn find_ui_dir(explicit: Option<PathBuf>) -> Option<PathBuf> {
         && let Some(dir) = exe.parent()
     {
         candidates.push(dir.join("ui"));
+        // The installed desktop app's own copy: macOS bundle, Linux package.
+        candidates.push(dir.join("../Resources/ui"));
+        candidates.push(dir.join("../lib/RoastMCP/ui"));
         candidates.push(dir.join("../share/roastmcp/ui"));
         candidates.push(dir.join("../../app/dist"));
     }
@@ -130,6 +137,9 @@ pub async fn run(opts: DaemonOptions) -> anyhow::Result<()> {
         Some(p) => MachineProfile::load(p)?,
         None => MachineProfile::from_toml_str(DEFAULT_PROFILE)?,
     };
+    if opts.demo {
+        demo::prepare(&opts.data_dir)?;
+    }
     let roasts_dir = opts.data_dir.join("roasts");
     let db_path = database_path(&opts.data_dir);
     let store = Arc::new(
@@ -145,6 +155,7 @@ pub async fn run(opts: DaemonOptions) -> anyhow::Result<()> {
         control_path: opts.data_dir.join("control.json"),
         profiles_path: opts.data_dir.join("profiles.json"),
         sim_speed: opts.sim_speed,
+        demo: opts.demo,
     });
 
     let token: String = format!(
@@ -190,9 +201,9 @@ pub async fn run(opts: DaemonOptions) -> anyhow::Result<()> {
     });
     let app = api::router(state, ui_dir.clone());
 
-    if opts.simulator || opts.serial_port.is_some() {
+    if opts.simulator || opts.demo || opts.serial_port.is_some() {
         let req: engine::ConnectReq = serde_json::from_value(serde_json::json!({
-            "simulator": opts.simulator,
+            "simulator": opts.simulator || opts.demo,
             "port": opts.serial_port,
         }))?;
         if let Ok(Err(e)) = engine.call(move |e| e.connect(req)).await {
@@ -212,6 +223,13 @@ pub async fn run(opts: DaemonOptions) -> anyhow::Result<()> {
         None => println!("No web UI found (build it with: cd app && npm run build)."),
     }
     println!("Data: {}", opts.data_dir.display());
+    if opts.demo {
+        println!("Demo: invented coffees and roasts, simulator only; the next demo starts afresh.");
+        println!(
+            "MCP server for it: roastmcp --data-dir \"{}\" mcp",
+            opts.data_dir.display()
+        );
+    }
 
     let shutdown_engine = engine.clone();
     let stopped = Arc::new(tokio::sync::Notify::new());
