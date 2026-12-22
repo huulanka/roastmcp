@@ -61,10 +61,10 @@ pub fn run_with_main_loop<T: Send + 'static>(
         // loop returns at once; then wait for jobs instead of spinning.
         // SAFETY: reading an immutable CoreFoundation constant.
         let mode = unsafe { kCFRunLoopDefaultMode };
-        if CFRunLoop::run_in_mode(mode, 0.02, true) == CFRunLoopRunResult::Finished {
-            if let Ok(job) = rx.recv_timeout(Duration::from_millis(20)) {
-                job();
-            }
+        if CFRunLoop::run_in_mode(mode, 0.02, true) == CFRunLoopRunResult::Finished
+            && let Ok(job) = rx.recv_timeout(Duration::from_millis(20))
+        {
+            job();
         }
     }
     // Closing links on the way out.

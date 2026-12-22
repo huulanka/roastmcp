@@ -445,10 +445,10 @@ impl RecipeRun {
             }
             _ => {}
         }
-        if let Some(v) = c.value {
-            if !(0.0..=100.0).contains(&v) || !v.is_finite() {
-                return err("a value must be 0-100 %".to_owned());
-            }
+        if let Some(v) = c.value
+            && (!(0.0..=100.0).contains(&v) || !v.is_finite())
+        {
+            return err("a value must be 0-100 %".to_owned());
         }
         let mut action = s.action;
         if let Some(dt) = c.shift_s.filter(|d| *d != 0.0) {

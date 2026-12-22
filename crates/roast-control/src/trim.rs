@@ -1066,7 +1066,7 @@ mod tests {
 
     /// Deterministic probe noise: ±0.3 °C, and 0.9 °C low every 37 s.
     fn noise(i: usize) -> f64 {
-        if i % 37 == 0 {
+        if i.is_multiple_of(37) {
             return -0.9;
         }
         let x = (i as f64 * 12.9898).sin() * 43_758.545_3;

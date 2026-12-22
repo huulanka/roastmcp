@@ -12,6 +12,12 @@ updates:
     directory: /app
     schedule: { interval: weekly }
     groups: { npm-app: { patterns: ["*"] } }
+    ignore:
+      # typescript-eslint takes TypeScript below 6.1 only; one ERESOLVE fails
+      # the whole group. Drop this once it supports 7.
+      - { dependency-name: typescript, update-types: ["version-update:semver-major"] }
+      # Follows the Node version of CI, not the newest.
+      - { dependency-name: "@types/node", update-types: ["version-update:semver-major"] }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

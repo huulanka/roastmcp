@@ -318,11 +318,12 @@ impl PreheatController {
                 // Another step the same way only once the last one has had
                 // its full effect (ADR 0018 on the machine: four cuts in
                 // 2.5 min chased a curve that was already turning).
-                if let Some(c) = self.last_change {
-                    if c.direction == delta.signum() && r.t - c.t < tu.repeat_after_s && !gross_miss
-                    {
-                        return None;
-                    }
+                if let Some(c) = self.last_change
+                    && c.direction == delta.signum()
+                    && r.t - c.t < tu.repeat_after_s
+                    && !gross_miss
+                {
+                    return None;
                 }
                 let burner = (r.burner + delta).clamp(0.0, tu.max_burner).round();
                 ((burner - r.burner).abs() >= 1.0)

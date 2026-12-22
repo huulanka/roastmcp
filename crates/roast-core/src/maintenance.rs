@@ -70,13 +70,13 @@ impl MaintenanceTask {
     /// `roasts_since` is the number of roasts since [`MaintenanceTask::baseline`].
     #[must_use]
     pub fn due_reason(&self, now: DateTime<Utc>, roasts_since: u32) -> Option<DueReason> {
-        if let Some(interval) = self.interval_roasts {
-            if roasts_since >= interval {
-                return Some(DueReason::Roasts {
-                    since: roasts_since,
-                    interval,
-                });
-            }
+        if let Some(interval) = self.interval_roasts
+            && roasts_since >= interval
+        {
+            return Some(DueReason::Roasts {
+                since: roasts_since,
+                interval,
+            });
         }
         if let Some(interval) = self.interval_days {
             let elapsed = now - self.baseline();
