@@ -873,6 +873,7 @@ export const de: Record<string, string> = {
   "{{n}} pops in 20 s. The recipe waits for you.":
     "{{n}} Knacks in 20 s. Das Rezept wartet auf dich.",
   "The recipe goes on from there.": "Das Rezept läuft von dort weiter.",
+  "First crack?": "1. Crack?",
   "No, keep listening": "Nein, weiter hören",
   "Yes, from {{at}}": "Ja, ab {{at}}",
   "Ask me": "Fragen",

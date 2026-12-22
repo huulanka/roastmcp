@@ -94,7 +94,7 @@ export function popsWithin(
 }
 
 /** What the microphone pill says. */
-export type MicLook = "off" | "idle" | "starting" | "listening" | "heard" | "problem";
+export type MicLook = "off" | "idle" | "starting" | "listening" | "asking" | "heard" | "problem";
 
 export function micLook(audio: AudioStatus | undefined, events: Snapshot["events"]): MicLook {
   if (!audio || audio.state === "off") return "off";
@@ -102,6 +102,13 @@ export function micLook(audio: AudioStatus | undefined, events: Snapshot["events
   if (audio.state === "idle") return "idle";
   if (audio.state === "starting") return "starting";
   if (events.some((e) => e.kind === "first_crack_start" && e.origin === "detector")) return "heard";
+  const fc = events.some((e) => e.kind === "first_crack_start");
+  if (
+    audio.mode === "ask" &&
+    !fc &&
+    audio.heard.some((h) => h.kind === "first_crack_start" && !h.declined)
+  )
+    return "asking";
   return "listening";
 }
 

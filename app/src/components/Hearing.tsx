@@ -77,6 +77,7 @@ export function MicPill({
       : n > 0
         ? t("{{n}} pops", { n })
         : t("Listening"),
+    asking: t("First crack?"),
     heard: t("First crack"),
     problem: audio?.state === "silent" ? t("Microphone silent") : t("Microphone error"),
   }[look];
@@ -89,6 +90,7 @@ export function MicPill({
           bt: from,
         })
       : t("Microphone: {{n}} pops in 20 s. Open the settings", { n }),
+    asking: t("Microphone: first crack heard. Open the settings"),
     heard: t("Microphone: first crack heard. Open the settings"),
     problem: t("Microphone: {{text}}. Open the settings", { text }),
   }[look];
@@ -100,7 +102,7 @@ export function MicPill({
       aria-label={label}
       className={cn(
         "-my-2 gap-2",
-        look === "heard" && "border-brand text-brand-text",
+        (look === "heard" || look === "asking") && "border-brand text-brand-text",
         look === "problem" && "border-warning-text/60 text-warning-text",
         (look === "off" || look === "idle") && "text-muted-foreground",
       )}

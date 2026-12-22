@@ -106,6 +106,9 @@ describe("hearing helpers", () => {
     expect(micLook(audio({ state: "idle" }), [])).toBe("idle");
     expect(micLook(audio(), [ev("first_crack_start", 1, "detector")])).toBe("heard");
     expect(micLook(audio(), [ev("first_crack_start", 1, "human")])).toBe("listening");
+    const heard = [{ kind: "first_crack_start" as const, t: 1, bt: 190, pops: 5 }];
+    expect(micLook(audio({ mode: "ask", heard }), [])).toBe("asking");
+    expect(micLook(audio({ mode: "show", heard }), [])).toBe("listening");
   });
 
   it("fills the bars only with pops that count toward first crack", () => {

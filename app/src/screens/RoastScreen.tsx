@@ -309,20 +309,20 @@ export function RoastScreen({ onConnect }: { onConnect: () => void }) {
 
   const action = snapshot ? nextAction(snapshot.state, connected, snapshot.events) : null;
   const runPrimary = () => {
-    // Right after a heard crack, Enter answers "yes" at the time it was
-    // heard, or marks it anew: the person's mark wins.
-    if (banner?.enter) {
-      void (banner.state === "ask" ? confirmHeard(banner.kind) : markEvent(banner.kind));
-      return;
-    }
     if (!action) return;
     if (action.type === "start") setStartOpen(true);
     else if (action.type === "stop") setStopOpen(true);
     else void markEvent(action.kind);
   };
-  const primaryRef = useRef(runPrimary);
+  // Right after a heard crack, Enter answers "yes" at the time it was heard,
+  // or marks it anew (the person's mark wins). The button keeps its meaning.
+  const onEnter = () => {
+    if (!banner?.enter) runPrimary();
+    else void (banner.state === "ask" ? confirmHeard(banner.kind) : markEvent(banner.kind));
+  };
+  const enterRef = useRef(onEnter);
   useEffect(() => {
-    primaryRef.current = runPrimary;
+    enterRef.current = onEnter;
   });
 
   useEffect(() => {
@@ -335,7 +335,7 @@ export function RoastScreen({ onConnect }: { onConnect: () => void }) {
       if (e.key === "Enter") {
         if (!enterIsOurs(e.target)) return;
         e.preventDefault();
-        primaryRef.current();
+        enterRef.current();
         return;
       }
       const el = e.target as HTMLElement | null;
@@ -432,7 +432,7 @@ export function RoastScreen({ onConnect }: { onConnect: () => void }) {
               {t("End recording")}
             </Button>
           )}
-          <PrimaryButton action={action} onRun={runPrimary} />
+          <PrimaryButton action={action} onRun={runPrimary} enter={!banner?.enter} />
         </div>
       </section>
       <aside
