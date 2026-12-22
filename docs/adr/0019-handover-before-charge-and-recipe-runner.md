@@ -60,6 +60,15 @@ control; the 0:00 step may jump at CHARGE.
   the event is marked or detected. Until then `next_step` shows the projected
   time. The profile designer gets an "after first crack" column (a mockup comes
   first).
+- **First crack's steps take over** (amended 2026-12-22): once a step tied to
+  first crack has come, the open steps on the same actuator that follow the
+  clock, a temperature or dry end are replaced. The plan's clock expected first
+  crack at another time. In TZUT-004 first crack was marked before the plan
+  had it, and the burner went 50, 60, 45, 55, 40 %: the clock's steps came
+  between first crack's. Actuators without a step tied to first crack keep
+  their timed steps. When the first crack mark is taken back, the replaced
+  steps wait again (of those already late only the latest is set), and the
+  steps tied to first crack wait for the real one, also those set already.
 - **Rate:** the safety layer's limits apply (raise 10 points per 10 s), with one
   exception: in the first 10 s after CHARGE the 0:00 step may go to its value
   at once. The cold beans take the heat, and from the holding power (~36 %) to

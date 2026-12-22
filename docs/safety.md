@@ -165,7 +165,9 @@ each at its trigger (a roast time, a bean temperature after the turning point,
 or a time after dry end or first crack, marked or detected), with source
 `Autopilot`, through the safety layer and under the AI's lease and presence
 rules, logged with a reason ("recipe 1:30: burner 85 %"). Raises are paced by
-the limits below; a step nobody set within 30 s of its time passes. The one
+the limits below; a step nobody set within 30 s of its time passes. Once a
+step tied to first crack has come, the clock's steps on the same actuator no
+longer do, so an old step cannot raise the burner in the development. The one
 exception: in the first 10 s after CHARGE the autopilot may set the CHARGE
 step at once, because the cold beans take the heat (range, overheat, lease and
 presence still apply; an AI's own commands keep their limits). Without a

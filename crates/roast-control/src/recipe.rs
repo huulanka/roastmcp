@@ -45,7 +45,8 @@ pub enum StepState {
     Passed,
     /// Skipped for this roast.
     Skipped,
-    /// A later step or a direct command on the same actuator took its place.
+    /// A later step, a step tied to first crack or a direct command on the
+    /// same actuator took its place.
     Replaced,
 }
 
@@ -82,6 +83,10 @@ pub struct RunStep {
     /// still set, not passed at once.
     #[serde(skip)]
     grace_from: Option<f64>,
+    /// First crack's own steps took its place: it comes back when the
+    /// first crack is taken back.
+    #[serde(skip)]
+    superseded: bool,
 }
 
 impl RunStep {
@@ -89,6 +94,26 @@ impl RunStep {
     #[must_use]
     pub fn adjusted(&self) -> bool {
         self.action != self.planned || self.state == StepState::Skipped
+    }
+
+    /// Whether it is tied to the start of first crack.
+    fn after_first_crack(&self) -> bool {
+        matches!(
+            self.action.trigger,
+            ActionTrigger::Event {
+                event: RecipeAnchor::FirstCrackStart,
+                ..
+            }
+        )
+    }
+
+    /// Back to waiting for its trigger, as if it had not come.
+    fn wait_again(&mut self) {
+        self.state = StepState::Waiting;
+        self.due_at = None;
+        self.grace_from = None;
+        self.sent = false;
+        self.retry_after = None;
     }
 }
 
@@ -188,6 +213,7 @@ impl RecipeRun {
                     sent: false,
                     retry_after: None,
                     grace_from: None,
+                    superseded: false,
                 })
                 .collect(),
         }
@@ -207,7 +233,10 @@ impl RecipeRun {
 
     /// Takes in a reading: steps whose trigger came become due, a later due
     /// step replaces an earlier one on the same actuator, steps the machine
-    /// has are done, and unset steps pass after the grace time.
+    /// has are done, and unset steps pass after the grace time. Once a step
+    /// tied to first crack has come, the development runs from first crack:
+    /// the open steps on that actuator that follow the clock, a temperature
+    /// or dry end are replaced.
     pub fn update(&mut self, input: &RecipeInput<'_>) {
         let since = input.since_charge;
         let event_t = |kind: EventKind| {
@@ -219,6 +248,9 @@ impl RecipeRun {
                 .next_back()
         };
         let after_tp = event_t(EventKind::TurningPoint).is_some() || since >= BT_STEP_FALLBACK_S;
+        if event_t(EventKind::FirstCrackStart).is_none() {
+            self.first_crack_taken_back();
+        }
         for s in &mut self.steps {
             if s.state != StepState::Waiting {
                 continue;
@@ -239,10 +271,15 @@ impl RecipeRun {
                 s.due_at = Some(at);
                 s.grace_from = Some(match s.action.trigger {
                     ActionTrigger::Event { .. } => since,
+                    // Held back by a first crack that was none: it is late
+                    // through no fault of its own.
+                    _ if s.superseded => since,
                     _ => at,
                 });
+                s.superseded = false;
             }
         }
+        self.first_crack_steps_take_over();
         // A due step the machine has is done, whoever set it.
         for s in &mut self.steps {
             if s.state == StepState::Due
@@ -276,6 +313,39 @@ impl RecipeRun {
                     .is_some_and(|at| since - at > RECIPE_GRACE_S)
             {
                 s.state = StepState::Passed;
+            }
+        }
+    }
+
+    /// Where a step tied to first crack has come, the open steps on the same
+    /// actuator that are not tied to it are out of date: the plan's clock
+    /// expected first crack at another time. In TZUT-004 first crack was
+    /// marked early, and the clock's 60 % and 55 % came in between first
+    /// crack's 50 %, 45 % and 40 %.
+    fn first_crack_steps_take_over(&mut self) {
+        let taken: Vec<Actuator> = self
+            .steps
+            .iter()
+            .filter(|s| s.after_first_crack() && s.due_at.is_some())
+            .filter(|s| s.state != StepState::Skipped)
+            .map(|s| s.action.actuator)
+            .collect();
+        for s in &mut self.steps {
+            if s.state.open() && !s.after_first_crack() && taken.contains(&s.action.actuator) {
+                s.state = StepState::Replaced;
+                s.superseded = true;
+            }
+        }
+    }
+
+    /// There is no first crack (any more): the steps tied to it wait for the
+    /// real one, also those set already, and the steps they replaced come
+    /// back.
+    fn first_crack_taken_back(&mut self) {
+        for s in &mut self.steps {
+            let came = s.after_first_crack() && s.due_at.is_some();
+            if (came && s.state != StepState::Skipped) || (s.superseded && !s.state.open()) {
+                s.wait_again();
             }
         }
     }
@@ -419,11 +489,7 @@ impl RecipeRun {
             s.action = action;
             // Looked at afresh with the next reading.
             if matches!(s.state, StepState::Due | StepState::Passed) {
-                s.state = StepState::Waiting;
-                s.due_at = None;
-                s.grace_from = None;
-                s.sent = false;
-                s.retry_after = None;
+                s.wait_again();
             }
         }
         if c.skip == Some(true) {
@@ -726,6 +792,102 @@ mod tests {
             &cur,
         );
         assert_eq!(state(&run, 1), StepState::Passed);
+    }
+
+    /// The burner and air steps of TZUT-004 from 6:10 on.
+    fn tzut_004() -> Vec<PlannedAction> {
+        vec![
+            at(370.0, Actuator::Burner, 65.0),
+            at(440.0, Actuator::Burner, 60.0),
+            at(445.0, Actuator::Air, 35.0),
+            at(465.0, Actuator::Burner, 55.0),
+            after_fc(0.0, 50.0),
+            after_fc(35.0, 45.0),
+            after_fc(70.0, 40.0),
+            at(530.0, Actuator::Air, 40.0),
+        ]
+    }
+
+    /// Runs `run` second by second, setting what it asks for; returns every
+    /// value the burner was set to.
+    fn drive(
+        run: &mut RecipeRun,
+        seconds: std::ops::Range<u32>,
+        cur: &mut ActuatorValues,
+        events: impl Fn(f64) -> Vec<(EventKind, f64)>,
+    ) -> Vec<f64> {
+        let mut burner = Vec::new();
+        for t in seconds {
+            let t = f64::from(t);
+            update(run, t, 180.0, &events(t), cur);
+            let todo: Vec<(usize, PlannedAction)> =
+                run.to_apply(t).iter().map(|s| (s.step, s.action)).collect();
+            for (step, action) in todo {
+                let previous = cur.insert(action.actuator, action.value);
+                run.sent(step, previous, action.value);
+                if action.actuator == Actuator::Burner {
+                    burner.push(action.value);
+                }
+            }
+        }
+        burner
+    }
+
+    #[test]
+    fn first_cracks_steps_take_the_place_of_the_clocks() {
+        // TZUT-004 (2026-12-22): first crack marked at 7:12, dated 6:50. The
+        // burner went 50, 60, 45, 55, 40 %.
+        let mut run = RecipeRun::new(&tzut_004());
+        let mut cur = values(70.0, 30.0);
+        let burner = drive(&mut run, 370..600, &mut cur, |t| {
+            if t >= 432.0 {
+                vec![(EventKind::FirstCrackStart, 410.0)]
+            } else {
+                Vec::new()
+            }
+        });
+        assert_eq!(burner, [65.0, 50.0, 45.0, 40.0]);
+        assert_eq!(state(&run, 1), StepState::Replaced);
+        assert_eq!(state(&run, 3), StepState::Replaced);
+        // The air has no step tied to first crack: the clock's still come.
+        assert_eq!(state(&run, 2), StepState::Done);
+        assert_eq!(state(&run, 7), StepState::Done);
+        assert_eq!(cur[&Actuator::Air], 40.0);
+    }
+
+    #[test]
+    fn a_first_crack_taken_back_brings_the_clocks_steps_back() {
+        // Heard at 7:12, undone at 7:50, the real one at 8:20.
+        let mut run = RecipeRun::new(&tzut_004());
+        let mut cur = values(70.0, 30.0);
+        let burner = drive(&mut run, 370..620, &mut cur, |t| {
+            if (432.0..470.0).contains(&t) {
+                vec![(EventKind::FirstCrackStart, 410.0)]
+            } else if t >= 500.0 {
+                vec![(EventKind::FirstCrackStart, 500.0)]
+            } else {
+                Vec::new()
+            }
+        });
+        // Undone, the clock's latest step (55 %) is set, not both; then the
+        // real first crack's steps run in full.
+        assert_eq!(burner, [65.0, 50.0, 45.0, 55.0, 50.0, 45.0, 40.0]);
+    }
+
+    #[test]
+    fn a_skipped_first_crack_step_replaces_nothing() {
+        let mut run = RecipeRun::new(&[at(440.0, Actuator::Burner, 60.0), after_fc(0.0, 50.0)]);
+        run.adjust(&StepChange {
+            step: 1,
+            skip: Some(true),
+            ..StepChange::default()
+        })
+        .unwrap();
+        let mut cur = values(65.0, 30.0);
+        let burner = drive(&mut run, 400..450, &mut cur, |_| {
+            vec![(EventKind::FirstCrackStart, 410.0)]
+        });
+        assert_eq!(burner, [60.0]);
     }
 
     #[test]
