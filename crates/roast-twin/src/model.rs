@@ -44,8 +44,6 @@ pub struct ThermalParams {
     pub exotherm_w: f64,
     pub exotherm_from_c: f64,
     pub exotherm_to_c: f64,
-    /// Heat the bean cooling takes from the beans, W/K.
-    pub cooling_w_per_k: f64,
     /// The probe sits in the beans: this share of its reading is theirs, the
     /// rest the drum's.
     pub probe_bean_share: f64,
@@ -73,7 +71,6 @@ impl Default for ThermalParams {
             exotherm_w: 13.67,
             exotherm_from_c: 190.0,
             exotherm_to_c: 225.0,
-            cooling_w_per_k: 30.0,
             probe_bean_share: 0.9396,
             probe_tau_s: 48.04,
         }
@@ -124,8 +121,6 @@ pub struct Inputs {
     pub burner: f64,
     /// Percent.
     pub air: f64,
-    /// Whether the bean cooling runs.
-    pub cooling: bool,
     /// Green weight of the beans in the drum, kg; `0.0` is an empty drum.
     pub batch_kg: f64,
 }
@@ -167,14 +162,9 @@ pub fn step(params: &ThermalParams, state: ThermalState, inputs: &Inputs, dt: f6
         } else {
             0.0
         };
-        let cooling = if inputs.cooling {
-            params.cooling_w_per_k * (bean_c - params.ambient_c)
-        } else {
-            0.0
-        };
         moisture_kg = (moisture_kg - evaporation * dt / params.latent_j_per_kg).max(0.0);
         let heat_capacity = inputs.batch_kg * params.bean_j_per_kg_k;
-        bean_c += (to_beans - evaporation + exotherm - cooling) * dt / heat_capacity;
+        bean_c += (to_beans - evaporation + exotherm) * dt / heat_capacity;
     }
 
     let target = if beans {
@@ -218,29 +208,28 @@ mod tests {
         Inputs {
             burner,
             air,
-            cooling: false,
             batch_kg,
         }
     }
 
-    /// Preheat, a roast of 200 g, cooling with the beans in, and the empty
-    /// drum after DROP: probe temperatures of the simulator before its model
-    /// moved here (1.33.0), every 60 s. They change only when the default
+    /// Preheat, a roast of 200 g and the empty drum after DROP: probe
+    /// temperatures of the simulator before its model moved here (1.33.0),
+    /// every 60 s. They change only when the default
     /// parameters or the model change on purpose.
     #[test]
     fn a_fixed_recipe_gives_the_trajectory_of_the_original_simulator() {
-        // Seconds, burner, air, cooling.
+        // Seconds, burner, air.
         let recipe = [
-            (0, 90.0, 20.0, false),
-            (300, 38.0, 20.0, false),
-            (600, 29.0, 20.0, false),
-            (650, 85.0, 20.0, false),
-            (750, 90.0, 20.0, false),
-            (890, 85.0, 30.0, false),
-            (1058, 70.0, 35.0, false),
-            (1138, 45.0, 35.0, false),
-            (1166, 40.0, 40.0, false),
-            (1260, 0.0, 100.0, true),
+            (0, 90.0, 20.0),
+            (300, 38.0, 20.0),
+            (600, 29.0, 20.0),
+            (650, 85.0, 20.0),
+            (750, 90.0, 20.0),
+            (890, 85.0, 30.0),
+            (1058, 70.0, 35.0),
+            (1138, 45.0, 35.0),
+            (1166, 40.0, 40.0),
+            (1260, 0.0, 100.0),
         ];
         let (charge, drop) = (600, 1290);
         let expected = [
@@ -265,8 +254,8 @@ mod tests {
             182.649_919_373,
             191.349_787_800,
             197.093_899_244,
-            179.816_292_790,
-            173.232_047_064,
+            193.995_777_494,
+            181.071_776_616,
         ];
 
         let params = ThermalParams::default();
@@ -274,13 +263,8 @@ mod tests {
         let mut now = Inputs::default();
         let mut probes = Vec::new();
         for t in 0..1380 {
-            if let Some(&(_, burner, air, cooling)) = recipe.iter().find(|r| r.0 == t) {
-                now = Inputs {
-                    burner,
-                    air,
-                    cooling,
-                    ..now
-                };
+            if let Some(&(_, burner, air)) = recipe.iter().find(|r| r.0 == t) {
+                now = Inputs { burner, air, ..now };
             }
             if t == charge {
                 state = state.charged(&params, BATCH_KG);

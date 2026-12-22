@@ -40,6 +40,12 @@ holds a fixed recipe to the temperatures the simulator gave before. Changing
 the default parameters or the model on purpose means updating that test and
 running the simulator's and the autopilot's tests again.
 
+The first such change (2026-12-22): the bean cooling is no longer part of the
+model. It used to cool the beans in the drum, but the cooling tray is outside
+it. In the recorded roasts whose cooling ran before DROP the probe kept rising,
+and since the daemon switches the cooling on up to 30 s before DROP, simulated
+roasts turned cold there and ended early.
+
 The model keeps its known limits: the turning point comes about 12 s late and
 a few degrees high, and it was fitted only to batches of about 200 g. The
 batch weight is an input, but other weights are extrapolation until roasts
