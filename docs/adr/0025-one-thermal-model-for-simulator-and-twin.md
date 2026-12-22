@@ -70,3 +70,15 @@ less than the model's error. A time of DROP is therefore never shown as one
 number without its spread.
 
 The simulator keeps its default parameters: the autopilot is tested on them.
+
+## Amendment: the recipe preview (2026-12-23)
+- The daemon fits the model when a preview is first asked for and again after
+  the archive changed (`roastd::twin`). Nothing is stored: the roasts are the
+  source, and a fit of 31 takes under 3 s.
+- The preview follows the recipe with the same `RecipeRun` as a real roast, so
+  steps after first crack wait for the predicted one and replace the clock's.
+  First crack is where the curve reaches the temperature the plan gives it.
+- It says how hot the beans are expected to be at the planned DROP, not when
+  DROP would come, and gives the range that held 80 % of the left-out roasts.
+  That range was found with recorded controls and machine-wide and per-lot
+  fits; a recipe unlike any roast so far can miss it.

@@ -35,6 +35,8 @@ pub struct AppState {
     pub archive: Archive,
     /// The database (ADR 0003).
     pub store: Arc<roast_store::Store>,
+    /// The digital twin (ADR 0025).
+    pub twin: Arc<crate::twin::Twin>,
     /// Signalled by `POST /api/shutdown`.
     pub shutdown: Arc<tokio::sync::Notify>,
 }
@@ -121,6 +123,7 @@ pub fn router(state: AppState, ui_dir: Option<PathBuf>) -> Router {
         .route("/profiles/{id}", get(profile_get).patch(profile_patch))
         .route("/profiles/{id}/versions", post(profile_version_add))
         .route("/profile-versions/{id}", get(profile_version_get))
+        .route("/twin/preview", post(twin_preview))
         .route("/audio", get(audio_get).put(audio_set))
         .route("/backup", get(backup_status).put(backup_set))
         .route("/backup/run", post(backup_run))
@@ -1200,6 +1203,14 @@ async fn profile_version_get(
     Ok(Json(
         serde_json::json!({ "profile": profile, "version": version }),
     ))
+}
+
+/// What a plan's recipe is expected to do on the roaster (ADR 0025).
+async fn twin_preview(
+    State(st): State<AppState>,
+    Json(req): Json<crate::twin::PreviewReq>,
+) -> ApiResult<crate::twin::Preview> {
+    blocking_fail(move || st.twin.preview(&req)).await
 }
 
 async fn profile_version_add(

@@ -229,6 +229,7 @@ interface Snapshot {
 | `POST /api/profiles` | `{ name, description?, intended_beans?, batch_size_g?, target: ProfileTarget, change_note? }` | `{ …Profile, versions: ProfileVersion[] }` with version 1; 400 for a target whose times do not rise from 0, temperatures outside 0–300 °C or recipe values outside 0–100 % |
 | `GET /api/profiles/{id}` / `PATCH /api/profiles/{id}` | patch: `{ name?, description?, intended_beans?, batch_size_g?, archived? }` | `{ …Profile, versions }`, versions newest first |
 | `POST /api/profiles/{id}/versions` | `{ target: ProfileTarget, change_note?, parent_version? }` | `{ …Profile, versions }` with the new version first |
+| `POST /api/twin/preview` | `{ target, batch_g?, machine?, lot_id? }` | What a plan's recipe is expected to do ([ADR 0025](adr/0025-one-thermal-model-for-simulator-and-twin.md)): `{ calibrated, roasts, lot_roasts, points: {t,bt,low,high}[], dry_end_s, first_crack_s, drop }`. `points` run from CHARGE to the planned DROP every 5 s; between `low` and `high` were 80 % of the machine's roasts when each was predicted without itself. `dry_end_s` and `first_crack_s` say when the plan's temperatures for them are reached (`null`: not before DROP). Saves and commands nothing. With under 4 roasts `calibrated` is false, the Cubean+'s built-in values are used and the range is missing; another machine gets 409. Takes seconds the first time and after a roast was saved. 400 for a plan without a curve or a burner step |
 | `GET /api/profile-versions/{id}` | | `{ profile, version }` — the version a roast's plan names |
 | `GET /api/lots?archived=true` | | `Lot[]`, newest first; archived lots only with `archived=true` |
 | `POST /api/lots` | `{ name, purchase_g?, purchase_date?, batch_code?, …offer-sheet fields of Lot }` | `Lot` (with its opening purchase); blank text is dropped, a honey grade kept only with `process: "honey"`; `batch_code` keeps letters and digits, upper case, at most 8 |
@@ -302,7 +303,8 @@ dialog of the app (ADR 0014): `list_lots`, `add_lot`, `add_purchase`,
 `start_recording` (lot by id or name, green weight, goal, reference or
 profile, drop temperature, DTR), and the profiles (ADR 0017):
 `list_profiles`, `get_profile` (milestones, phase shares, recipe and the
-curve every 15 s per version), `create_profile` and `add_profile_version`.
+curve every 15 s per version), `create_profile` and `add_profile_version`;
+`simulate_recipe` predicts what a changed recipe would do, before it is saved.
 The last two build the plan in the MCP server with `roast-core::design`, as
 the app's profile designer does: a starting curve (a saved roast via
 `from_roast`, the newest version, or a typical Cubean+ espresso roast) moved

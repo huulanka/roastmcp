@@ -79,6 +79,8 @@
   --chart-reference: #8f8072;
   --chart-reference-ror: #0072b866;
   --chart-projection: #c44500;
+  --chart-forecast: #0072b8;
+  --chart-forecast-band: #0072b81f;
   --chart-now-halo: #c4450033;
   --chart-development: #c4450010;
   --chart-burner: #c445008c;
@@ -132,6 +134,8 @@
   --chart-reference: #8c7a6c;
   --chart-reference-ror: #38c8ff59;
   --chart-projection: #ff7a1a;
+  --chart-forecast: #38c8ff;
+  --chart-forecast-band: #38c8ff24;
   --chart-now-halo: #ff7a1a38;
   --chart-development: #ff7a1a10;
   --chart-burner: #ff7a1a8c;

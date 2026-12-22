@@ -3,8 +3,10 @@ import i18n from "i18next";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 
+import type { PreviewPoint } from "@/api/types.ts";
 import type { ChartBand, ChartData, ChartMarker, Series } from "@/lib/chartData.ts";
 import { rorRange, rorTicks } from "@/lib/chartData.ts";
+import { expectedAt } from "@/lib/preview.ts";
 import { formatClock } from "@/lib/units.ts";
 import { useResolvedTheme } from "@/state/theme.ts";
 
@@ -17,6 +19,9 @@ export interface ChartOverlay {
   /** The next milestone: a target temperature with its label. */
   target: { bt: number; label: string } | null;
 }
+
+/** The digital twin's expected curve with its 80 % range (ADR 0025). */
+export type ChartForecast = readonly PreviewPoint[];
 
 const PCT_MAX = 300;
 /** Width of the following window, seconds. */
@@ -35,6 +40,7 @@ export interface ChartPop {
   high: boolean;
 }
 const NO_POPS: readonly ChartPop[] = [];
+const NO_FORECAST: ChartForecast = [];
 
 function css(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "gray";
@@ -57,6 +63,7 @@ export function RoastChart({
   band = null,
   overlay = NO_OVERLAY,
   pops = NO_POPS,
+  forecast = NO_FORECAST,
   minSpanS = 0,
   actuators = false,
   view = "whole",
@@ -70,6 +77,8 @@ export function RoastChart({
   overlay?: ChartOverlay;
   /** Pops the microphone heard (ADR 0021): ticks along the bottom, x on the chart's axis. */
   pops?: readonly ChartPop[];
+  /** Expected BT: a dashed curve in a band, x on the chart's axis. */
+  forecast?: ChartForecast;
   minSpanS?: number;
   /** Also draw burner and air (stepped, lower third). */
   actuators?: boolean;
@@ -89,6 +98,7 @@ export function RoastChart({
   const bandRef = useRef(band);
   const overlayRef = useRef(overlay);
   const popsRef = useRef(pops);
+  const forecastRef = useRef(forecast);
   const viewRef = useRef(view);
   const refNameRef = useRef(refName);
   useEffect(() => {
@@ -119,8 +129,9 @@ export function RoastChart({
     bandRef.current = band;
     overlayRef.current = overlay;
     popsRef.current = pops;
+    forecastRef.current = forecast;
     plot.current?.redraw(false);
-  }, [markers, band, overlay, pops]);
+  }, [markers, band, overlay, pops, forecast]);
 
   useEffect(() => {
     dataRef.current = data;
@@ -272,6 +283,9 @@ export function RoastChart({
               `<b style="font-weight:600">${formatClock(d.x[i])}</b>` +
               row(css("--chart-bt"), i18n.t("Bean"), `${f(near(d.bt))}°`) +
               row(css("--chart-ror"), "RoR", f(near(d.ror)));
+            const expected = expectedAt(forecastRef.current, d.x[i]);
+            if (expected !== null)
+              html += row(css("--chart-forecast"), i18n.t("Expected"), `${f(expected)}°`);
             if (refBt !== undefined)
               html += row(muted, refNameRef.current ?? i18n.t("Reference"), `${f(refBt)}°`);
             if (actuators)
@@ -305,6 +319,33 @@ export function RoastChart({
             const { top, height, left, width } = u.bbox;
             const dpr = uPlot.pxRatio;
             ctx.save();
+
+            // The expected curve in its range.
+            const fc = forecastRef.current;
+            if (fc.length > 1) {
+              const px = (p: PreviewPoint) => u.valToPos(p.t, "x", true);
+              const py = (v: number) => u.valToPos(v, "bt", true);
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(left, top, width, height);
+              ctx.clip();
+              const ranged = fc.filter((p) => p.low !== undefined && p.high !== undefined);
+              if (ranged.length > 1) {
+                ctx.fillStyle = css("--chart-forecast-band");
+                ctx.beginPath();
+                ranged.forEach((p) => ctx.lineTo(px(p), py(p.high ?? p.bt)));
+                [...ranged].reverse().forEach((p) => ctx.lineTo(px(p), py(p.low ?? p.bt)));
+                ctx.closePath();
+                ctx.fill();
+              }
+              ctx.strokeStyle = css("--chart-forecast");
+              ctx.lineWidth = 2 * dpr;
+              ctx.setLineDash([7 * dpr, 5 * dpr]);
+              ctx.beginPath();
+              fc.forEach((p) => ctx.lineTo(px(p), py(p.bt)));
+              ctx.stroke();
+              ctx.restore();
+            }
 
             // RoR zero line, when the axis shows a negative rate of rise.
             const rorMin = u.scales.ror.min ?? 0;

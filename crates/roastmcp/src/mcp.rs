@@ -24,7 +24,8 @@ step and when it is due; plus a projection (BT in 60 s, the next milestone and w
 reached). set_reference picks a roast or a profile. Profiles are the roaster's plans: read them \
 with list_profiles and get_profile, develop them with the person through create_profile and \
 add_profile_version (every change is a new version they see at once in the app's Profile tab), \
-and roast one with start_recording(profile). A recipe step comes at a roast time, at a bean \
+and roast one with start_recording(profile). Before you propose a recipe, try it with \
+simulate_recipe: it predicts the curve from this roaster's own roasts. A recipe step comes at a roast time, at a bean \
 temperature, or a time after dry end or first crack (after, offset_s): those wait for the event, \
 marked or detected, so they follow the beans. \
 Take control before CHARGE: call request_control while the preheat holds; the app gongs and asks \
@@ -518,6 +519,36 @@ fn build_plan(
     Ok(target)
 }
 
+/// A twin's preview beside the plan it was made for.
+fn preview_json(preview: &Value, target: &ProfileTarget) -> Value {
+    let (curve, m) = design::from_target(target);
+    let empty = Vec::new();
+    let points = preview["points"].as_array().unwrap_or(&empty);
+    let rows: Vec<Value> = points
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| p["t"].as_f64().is_some_and(|t| t % 30.0 == 0.0) || i + 1 == points.len())
+        .map(|(_, p)| {
+            let mut row = p.clone();
+            if let Some(t) = p["t"].as_f64() {
+                row["plan_bt"] = json!((design::bt_at(&curve, t) * 10.0).round() / 10.0);
+            }
+            row
+        })
+        .collect();
+    let mut drop = preview["drop"].clone();
+    drop["plan_bt"] = json!(m.drop.bt);
+    json!({
+        "calibrated": preview["calibrated"],
+        "roasts": preview["roasts"],
+        "lot_roasts": preview["lot_roasts"],
+        "dry_end": {"bt": m.dry_end.bt, "t": preview["dry_end_s"], "plan_t": m.dry_end.t},
+        "first_crack": {"bt": m.first_crack.bt, "t": preview["first_crack_s"], "plan_t": m.first_crack.t},
+        "drop": drop,
+        "curve": rows,
+    })
+}
+
 /// A profile as an AI reads it: milestones, recipe and a coarse curve per version.
 fn profile_json(detail: &Value, versions: usize) -> anyhow::Result<Value> {
     let mut out = detail.clone();
@@ -649,6 +680,15 @@ fn tools() -> Value {
             "recipe": recipe_schema(),
             "change_note": {"type": "string", "description": "What changed and why, e.g. \"FC 15 s later: BR011 developed too fast\"."}},
           "required": ["profile", "change_note"]}},
+        {"name": "simulate_recipe", "description": "What a plan is expected to do on this roaster, before anyone roasts it: the digital twin, fitted to the roaster's own roasts, follows the recipe. Saves and commands nothing. Starts from a profile's newest version (or from_roast) and changes only what you pass, like add_profile_version; without a change it previews the plan as it is. Returns the expected curve every 30 s, when the plan's dry end and first crack temperatures are reached, and the BT at the planned drop time, each beside the plan's own value; with a change also the same for the plan before it. low and high hold 80 % of the roasts: tell the person the range, not only the middle. calibrated false: too few roasts yet, built-in values of a Cubean+ and no range. The first call after a roast takes a few seconds.",
+         "inputSchema": {"type": "object", "properties": {
+            "profile": {"type": "string", "description": "Profile id or exact name (see list_profiles)."},
+            "from_roast": {"type": "string", "description": "Start from this saved roast's curve and recipe instead of the newest version."},
+            "milestones": milestones_schema(),
+            "recipe": recipe_schema(),
+            "batch_size_g": num("Green weight, grams (default: the profile's, else 200)."),
+            "lot": {"type": "string", "description": "Lot id or exact name (see list_lots): uses what this coffee's roasts showed."}},
+          "required": ["profile"]}},
         {"name": "get_roast", "description": "A saved roast with its curve downsampled to every 10 s.",
          "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
         {"name": "compare_roasts", "description": "Two saved roasts side by side: the figures of each (charge BT, turning point, dry end, first crack, drop, total and development time, DTR, weight loss, colour), the differences a − b, both curves on one clock (BT and RoR of each, and a_bt − b_bt) and the largest BT difference after the turning points. align: charge (default) starts both clocks at CHARGE; first_crack puts zero at the start of first crack, so the developments lie on top of each other (times before it are negative).",
@@ -1055,6 +1095,44 @@ fn call_tool(d: &mut Daemon, name: &str, args: &Value) -> anyhow::Result<Value> 
                 })),
             )?;
             profile_json(&detail, 1)
+        }
+        "simulate_recipe" => {
+            let id = resolve_profile(d, &arg_s("profile").context("profile is required")?)?;
+            let detail = d.call("GET", &format!("/profiles/{id}"), None)?;
+            let newest: ProfileTarget = serde_json::from_value(
+                detail
+                    .pointer("/versions/0/target")
+                    .cloned()
+                    .context("the profile has no version")?,
+            )?;
+            let lot = arg_s("lot").map(|l| resolve_lot(d, &l)).transpose()?;
+            let batch_g = arg_f("batch_size_g").or_else(|| detail["batch_size_g"].as_f64());
+            let target = build_plan(d, Some(&newest), args)?;
+            let expected = |target: &ProfileTarget| -> anyhow::Result<Value> {
+                let preview = d.call(
+                    "POST",
+                    "/twin/preview",
+                    Some(json!({
+                        "target": target,
+                        "batch_g": batch_g,
+                        "machine": detail["machine_id"],
+                        "lot_id": lot,
+                    })),
+                )?;
+                Ok(preview_json(&preview, target))
+            };
+            let mut out = expected(&target)?;
+            let changed = ["from_roast", "milestones", "recipe"]
+                .iter()
+                .any(|k| args.get(*k).is_some_and(|v| !v.is_null()));
+            if changed {
+                let mut before = expected(&newest)?;
+                if let Some(o) = before.as_object_mut() {
+                    o.remove("curve");
+                }
+                out["before_the_change"] = before;
+            }
+            Ok(out)
         }
         "add_profile_version" => {
             let id = resolve_profile(d, &arg_s("profile").context("profile is required")?)?;
