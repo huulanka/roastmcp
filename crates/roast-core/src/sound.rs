@@ -43,6 +43,9 @@ pub struct HeardMark {
     pub bt: Option<f64>,
     /// Pops in the series.
     pub pops: usize,
+    /// The person said it was not the crack.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub declined: bool,
 }
 
 /// What the microphone heard during a roast.

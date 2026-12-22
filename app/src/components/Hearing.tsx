@@ -26,7 +26,7 @@ import { EVENT_NAME } from "@/lib/chartData.ts";
 import { FC_POPS, firstCrackPops, micLook, type HeardBanner } from "@/lib/hearing.ts";
 import { formatClock, formatNumber } from "@/lib/units.ts";
 import { cn } from "@/lib/utils.ts";
-import { attempt, markEvent } from "@/state/actions.ts";
+import { attempt, confirmHeard, markEvent } from "@/state/actions.ts";
 import { applySnapshot } from "@/state/live.ts";
 import { useSound } from "@/state/sound.ts";
 import { toast } from "@/state/toasts.ts";
@@ -55,7 +55,7 @@ export function MicPill({
   snapshot,
   onOpen,
 }: {
-  snapshot: Pick<Snapshot, "audio" | "events">;
+  snapshot: Pick<Snapshot, "audio" | "events" | "first_crack">;
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
@@ -66,11 +66,18 @@ export function MicPill({
   const fc = firstCrackPops(audio, snapshot.events);
   const n = fc ?? 0;
   const waits = fc === null && !snapshot.events.some((e) => e.kind === "first_crack_start");
+  // Not before the lot's window opens, and never below 175 °C.
+  const from = formatNumber(Math.max(175, snapshot.first_crack?.low ?? 0), 0);
   const text = {
     off: t("Microphone off"),
     idle: t("Listens while recording"),
     starting: t("Microphone…"),
-    listening: waits ? t("From 175 °C") : n > 0 ? t("{{n}} pops", { n }) : t("Listening"),
+    listening: waits
+      ? t("From {{bt}} °C", { bt: from })
+      : n > 0
+        ? t("{{n}} pops", { n })
+        : t("Listening"),
+    asking: t("First crack?"),
     heard: t("First crack"),
     problem: audio?.state === "silent" ? t("Microphone silent") : t("Microphone error"),
   }[look];
@@ -79,8 +86,11 @@ export function MicPill({
     idle: t("Microphone: listens while recording. Open the settings"),
     starting: t("Microphone starting. Open the settings"),
     listening: waits
-      ? t("Microphone: listens for first crack after dry end, from 175 °C. Open the settings")
+      ? t("Microphone: listens for first crack after dry end, from {{bt}} °C. Open the settings", {
+          bt: from,
+        })
       : t("Microphone: {{n}} pops in 20 s. Open the settings", { n }),
+    asking: t("Microphone: first crack heard. Open the settings"),
     heard: t("Microphone: first crack heard. Open the settings"),
     problem: t("Microphone: {{text}}. Open the settings", { text }),
   }[look];
@@ -92,7 +102,7 @@ export function MicPill({
       aria-label={label}
       className={cn(
         "-my-2 gap-2",
-        look === "heard" && "border-brand text-brand-text",
+        (look === "heard" || look === "asking") && "border-brand text-brand-text",
         look === "problem" && "border-warning-text/60 text-warning-text",
         (look === "off" || look === "idle") && "text-muted-foreground",
       )}
@@ -109,7 +119,7 @@ export function MicPill({
   );
 }
 
-/** "First crack heard and marked: 7:41 · 195.1 °C" with Undo and Mark now. */
+/** "First crack? 7:41 · 195.1 °C" with No and Yes; or what was marked, with Undo. */
 export function HeardBannerBar({
   banner,
   base,
@@ -128,6 +138,34 @@ export function HeardBannerBar({
   ]
     .filter(Boolean)
     .join(" · ");
+  const decline = () =>
+    void attempt(async () => applySnapshot(await api.declineHeard(banner.kind)));
+  const title = {
+    ask: t("{{name}}? {{at}}", { name, at }),
+    confirmed: t("{{name}} set: {{at}}", { name, at }),
+    marked: t("{{name}} heard and marked: {{at}}", { name, at }),
+    shown: t("Sounds like {{name}}: {{at}}", { name, at }),
+  }[banner.state];
+  const hint = {
+    ask:
+      banner.early !== null
+        ? t("Earlier than usual (about {{bt}} °C). The recipe waits for you.", {
+            bt: formatNumber(banner.early, 0),
+          })
+        : t("{{n}} pops in 20 s. The recipe waits for you.", { n: banner.pops }),
+    confirmed: t("The recipe goes on from there."),
+    marked: t("{{n}} pops in 20 s. Not right? Your mark replaces the heard one.", {
+      n: banner.pops,
+    }),
+    shown: t("{{n}} pops in 20 s. Listening only: mark it if you hear it too.", {
+      n: banner.pops,
+    }),
+  }[banner.state];
+  const enterKey = banner.enter && (
+    <kbd className="rounded-sm bg-surface-selected px-1.5 font-sans text-[13px] text-foreground">
+      ↵
+    </kbd>
+  );
   const undo = () =>
     void attempt(async () => {
       applySnapshot(await api.deleteEvent(banner.kind));
@@ -140,35 +178,37 @@ export function HeardBannerBar({
     >
       <Mic className="size-5 shrink-0 text-brand-text" aria-hidden="true" />
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="font-semibold">
-          {banner.marked
-            ? t("{{name}} heard and marked: {{at}}", { name, at })
-            : t("Sounds like {{name}}: {{at}}", { name, at })}
-        </span>
-        <span className="text-[13px] text-muted-foreground">
-          {banner.marked
-            ? t("{{n}} pops in 20 s. Not right? Your mark replaces the heard one.", {
-                n: banner.pops,
-              })
-            : t("{{n}} pops in 20 s. Listening only: mark it if you hear it too.", {
-                n: banner.pops,
-              })}
-        </span>
+        <span className="font-semibold">{title}</span>
+        <span className="text-[13px] text-muted-foreground">{hint}</span>
       </div>
-      {banner.marked && (
-        <Button variant="ghost" onClick={undo}>
-          {t("Undo")}
-        </Button>
+      {banner.state === "ask" ? (
+        <>
+          <Button variant="secondary" onClick={decline}>
+            {t("No, keep listening")}
+          </Button>
+          <Button onClick={() => void confirmHeard(banner.kind)}>
+            {t("Yes, from {{at}}", { at: formatClock(banner.t - (base ?? 0)) })}
+            {enterKey}
+          </Button>
+        </>
+      ) : (
+        <>
+          {banner.state !== "shown" && (
+            <Button variant="ghost" onClick={undo}>
+              {t("Undo")}
+            </Button>
+          )}
+          {banner.state !== "confirmed" && (
+            <Button variant="secondary" onClick={() => void markEvent(banner.kind)}>
+              {t("Mark now")}
+              {enterKey}
+            </Button>
+          )}
+          <Button variant="ghost" size="icon" onClick={onDismiss} aria-label={t("Dismiss")}>
+            <X className="size-4" />
+          </Button>
+        </>
       )}
-      <Button variant="secondary" onClick={() => void markEvent(banner.kind)}>
-        {t("Mark now")}
-        {banner.enter && (
-          <kbd className="rounded-sm bg-surface-selected px-1.5 font-sans text-[13px]">↵</kbd>
-        )}
-      </Button>
-      <Button variant="ghost" size="icon" onClick={onDismiss} aria-label={t("Dismiss")}>
-        <X className="size-4" />
-      </Button>
     </div>
   );
 }
@@ -239,6 +279,7 @@ function MicForm({ view, onView }: { view: AudioView; onView: (v: AudioView) => 
           label={t("When it hears a crack")}
           value={s.mode}
           options={[
+            { value: "ask", label: t("Ask me") },
             { value: "mark", label: t("Mark it") },
             { value: "show", label: t("Only show") },
             { value: "off", label: t("Off") },
@@ -246,13 +287,17 @@ function MicForm({ view, onView }: { view: AudioView; onView: (v: AudioView) => 
           onChange={(mode) => void save({ mode })}
         />
         <p className="text-[13px] text-muted-foreground">
-          {s.mode === "mark"
+          {s.mode === "ask"
             ? t(
-                "First and second crack are marked when heard, after dry end and between 175 and 205 °C. Your own mark always wins.",
+                "RoastMCP asks, you confirm. Only then do the recipe and the autopilot follow. Your own mark always wins.",
               )
-            : s.mode === "show"
-              ? t("The pops and the rate are shown; you mark the cracks yourself.")
-              : t("Nothing is heard.")}
+            : s.mode === "mark"
+              ? t(
+                  "First and second crack are marked when heard, after dry end and between 175 and 205 °C. Your own mark always wins.",
+                )
+              : s.mode === "show"
+                ? t("The pops and the rate are shown; you mark the cracks yourself.")
+                : t("Nothing is heard.")}
         </p>
       </div>
       <div className="flex flex-col gap-2">

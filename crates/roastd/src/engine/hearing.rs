@@ -14,7 +14,7 @@ use roast_core::{
 };
 use serde::Serialize;
 
-use super::{Engine, Msg};
+use super::{Engine, Fail, Msg};
 use crate::audio::{self, AudioEvent, AudioMode, AudioSettings, Capture, Source};
 use crate::driver_thread::DriverCmd;
 
@@ -151,7 +151,7 @@ pub struct AudioStatus {
     /// The device listens to a simulator.
     simulated: bool,
     /// The cracks heard in this recording, as they were marked.
-    heard: Vec<roast_core::HeardMark>,
+    pub(crate) heard: Vec<roast_core::HeardMark>,
     /// The fan's crack-band level at the current air, as learned, dBFS.
     pub(crate) fan_db: Option<f32>,
     /// How far the crack-band pops of the last 20 s rose above the noise
@@ -523,12 +523,16 @@ impl Engine {
     fn crack_context(&self) -> RoastContext {
         let events = self.roast.as_ref().map_or(&[][..], |r| r.events.as_slice());
         let ev = |k: EventKind| events.iter().find(|e| e.kind == k);
+        let window = self
+            .first_crack
+            .map_or(FIRST_CRACK_WINDOW_C, |c| (c.low, c.high));
         RoastContext {
             bt: self.last_bt,
             ror: self.last_ror,
             listen_from: {
                 // Three minutes after CHARGE, the turning point and dry end,
-                // and from the first reading with the beans at 175 °C.
+                // and from the first reading with the beans at 175 °C and
+                // inside the lot's window.
                 let from = roast_audio::crack::listen_from(
                     ev(EventKind::Charge).map(|e| e.t),
                     ev(EventKind::TurningPoint).map(|e| e.t),
@@ -537,15 +541,14 @@ impl Engine {
                 let i = from.map_or(0, |f| self.points.partition_point(|p| p.t < f));
                 roast_audio::crack::hot_enough_from(
                     from,
+                    window.0,
                     self.points[i..].iter().filter_map(|p| Some((p.t, p.bt?))),
                 )
             },
             first_crack: ev(EventKind::FirstCrackStart).map(|e| (e.t, e.bt)),
             first_crack_end: ev(EventKind::FirstCrackEnd).is_some(),
             second_crack: ev(EventKind::SecondCrackStart).is_some(),
-            window: self
-                .first_crack
-                .map_or(FIRST_CRACK_WINDOW_C, |c| (c.low, c.high)),
+            window,
         }
     }
 
@@ -558,10 +561,41 @@ impl Engine {
             t: h.t,
             bt,
             pops: h.pops,
+            declined: false,
         });
-        if self.hearing.settings.mode != AudioMode::Mark {
-            self.publish(None);
-            return;
+        let clock = |t: f64| {
+            let s = (t - charge.unwrap_or(0.0)).max(0.0).round() as i64;
+            format!("{}:{:02}", s / 60, s % 60)
+        };
+        let at = match bt {
+            Some(b) => format!("{} · {b:.1} °C", clock(h.t)),
+            None => clock(h.t),
+        };
+        match self.hearing.settings.mode {
+            AudioMode::Mark => {}
+            // The end follows from a start somebody marked: no question.
+            AudioMode::Ask if h.kind == EventKind::FirstCrackEnd => {}
+            AudioMode::Ask => {
+                if self.asked_crack(h.kind).is_some() {
+                    self.audit(serde_json::json!({
+                        "type": "crack_asked", "kind": h.kind, "t": h.t, "bt": bt, "pops": h.pops
+                    }));
+                    self.alarm(
+                        "info",
+                        "crack_asked",
+                        format!(
+                            "{} heard: {at} ({} pops). A person confirms it in the app; nothing follows it until then.",
+                            h.kind, h.pops
+                        ),
+                    );
+                }
+                self.publish(None);
+                return;
+            }
+            AudioMode::Show | AudioMode::Off => {
+                self.publish(None);
+                return;
+            }
         }
         let Some(roast) = self.roast.as_mut() else {
             return;
@@ -582,14 +616,6 @@ impl Engine {
             let _ = d.send(DriverCmd::Event(h.kind));
         }
         self.audit(serde_json::json!({"type": "event", "event": event, "pops": h.pops}));
-        let clock = |t: f64| {
-            let s = (t - charge.unwrap_or(0.0)).max(0.0).round() as i64;
-            format!("{}:{:02}", s / 60, s % 60)
-        };
-        let at = match bt {
-            Some(b) => format!("{} · {b:.1} °C", clock(h.t)),
-            None => clock(h.t),
-        };
         self.alarm(
             "info",
             "crack_heard",
@@ -603,9 +629,74 @@ impl Engine {
         self.publish(None);
     }
 
-    /// The person undid a heard mark: it is not heard again in this roast.
-    pub(crate) fn heard_mark_undone(&mut self, kind: EventKind) {
-        self.hearing.logic.suppress(kind);
+    /// The heard crack of this kind that waits for the person's answer.
+    pub(crate) fn asked_crack(&self, kind: EventKind) -> Option<roast_core::HeardMark> {
+        let roast = self.roast.as_ref()?;
+        if self.hearing.settings.mode != AudioMode::Ask || roast.event(kind).is_some() {
+            return None;
+        }
+        let heard = self.hearing.sound.heard.iter().rev();
+        heard
+            .filter(|h| h.kind == kind)
+            .find(|h| !h.declined)
+            .cloned()
+    }
+
+    /// The person's "yes, that was it": marks the heard crack where its
+    /// first pop was, as their own mark.
+    pub fn confirm_heard(&mut self, kind: EventKind) -> Result<RoastEvent, Fail> {
+        let h = self
+            .asked_crack(kind)
+            .ok_or_else(|| Fail::conflict("no heard crack waits for an answer", None))?;
+        self.mark_event_at(kind, EventOrigin::Human, h.t, h.bt)
+    }
+
+    /// The person's "no": the detector listens again and may ask again.
+    pub fn decline_heard(&mut self, kind: EventKind) -> Result<super::Snapshot, Fail> {
+        if self.asked_crack(kind).is_none() {
+            return Err(Fail::conflict("no heard crack waits for an answer", None));
+        }
+        self.dismiss_heard(kind);
+        self.audit(serde_json::json!({"type": "crack_declined", "kind": kind}));
+        self.publish(None);
+        Ok(self.snapshot())
+    }
+
+    /// What was heard of this kind was no crack; listens for it again.
+    fn dismiss_heard(&mut self, kind: EventKind) {
+        for h in &mut self.hearing.sound.heard {
+            h.declined |= h.kind == kind;
+        }
+        self.hearing.logic.listen_again(kind);
+    }
+
+    /// The person removed a mark. A heard one is not marked again by itself
+    /// in this roast; when the detector asks first, it may ask again.
+    pub(crate) fn mark_undone(&mut self, kind: EventKind, by_detector: bool) {
+        let start = matches!(
+            kind,
+            EventKind::FirstCrackStart | EventKind::SecondCrackStart
+        );
+        if start && self.hearing.settings.mode == AudioMode::Ask {
+            if self.hearing.sound.heard.iter().any(|h| h.kind == kind) {
+                self.dismiss_heard(kind);
+            }
+        } else if by_detector {
+            self.hearing.logic.suppress(kind);
+        }
+    }
+
+    /// CHARGE was none: what was heard since belongs to no roast.
+    pub(crate) fn heard_before_charge(&mut self) {
+        for kind in [
+            EventKind::FirstCrackStart,
+            EventKind::FirstCrackEnd,
+            EventKind::SecondCrackStart,
+        ] {
+            if self.hearing.sound.heard.iter().any(|h| h.kind == kind) {
+                self.dismiss_heard(kind);
+            }
+        }
     }
 
     /// The bean temperature at recording time `t`, from the live curve.

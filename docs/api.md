@@ -141,18 +141,19 @@ interface Snapshot {
     basis: "lot" | "roasts" | "typical"; // earlier roasts of the lot | of any coffee | 192 °C
   };
   audio: {                               // listening for cracks (ADR 0021)
-    mode: "mark" | "show" | "off";
+    mode: "ask" | "mark" | "show" | "off";
     state: "off" | "idle" | "starting" | "listening" | "silent" | "error";
                                          // idle: not recording; silent: only zeros (no microphone permission)
     device: string | null; rate: number | null; error: string | null;
     crack_20s: number;                   // crack-band pops (0.4–4 kHz) in the last 20 s
     high_10s: number;                    // high-band pops (6–16 kHz) in the last 10 s
-    fc_listening: boolean;               // first crack start may be heard now (after dry end, from 175 °C, not yet marked)
+    fc_listening: boolean;               // first crack start may be heard now (after dry end, from 175 °C and inside the window, not yet marked)
     fc_pops_20s: number;                 // crack-band pops in the last 20 s that count toward first crack
     crack_db: number | null; high_db: number | null; // band levels now, dBFS
     simulated: boolean;                  // the simulator's synthetic roaster, not a microphone
-    heard: { kind: EventKind; t: number; bt: number | null; pops: number }[];
-                                         // cracks heard in this recording (marked or not)
+    heard: { kind: EventKind; t: number; bt: number | null; pops: number; declined?: true }[];
+                                         // cracks heard in this recording (marked or not); in mode ask the latest
+                                         // one without an event of its kind and not declined waits for an answer
     fan_db: number | null;               // the fan's crack-band level at the current air, as learned
     pop_db: number | null;               // median rise of the crack-band pops of the last 20 s, dB
     noise: { air: number; crack_db: number; high_db: number | null; seconds: number }[];
@@ -197,7 +198,9 @@ interface Snapshot {
 | `PATCH /api/recording` | `{ title?, green_weight_g?, roasted_weight_g?, beans?, lot_id?, plan? }` | `Snapshot` |
 | `POST /api/recording/stop` | | `{ id, json_path, alog_path }` (saves the roast) |
 | `POST /api/events` | `{ kind, origin? }` | `RoastEvent` (marks at the latest `t`; replaces an earlier event of the same kind, a detected or heard one with the alarm `event_replaced`) |
-| `DELETE /api/events/{kind}` | | `Snapshot` (undo a mark). A crack the microphone heard (origin `detector`) is heard once per roast: undone, it is not marked again |
+| `DELETE /api/events/{kind}` | | `Snapshot` (undo a mark). A crack the microphone heard (origin `detector`) is heard once per roast: undone, it is not marked again. In mode `ask` the undo counts as a "no" and it may ask again |
+| `POST /api/heard/{kind}` | | `RoastEvent` — the person's "yes" to a heard crack (mode `ask`): marked with origin `human` at its first pop. 409 when none waits for an answer. Only the app calls it; the MCP has no tool for it |
+| `DELETE /api/heard/{kind}` | | `Snapshot` — the person's "no": the heard crack is kept as `declined`, and new pops may make it ask again. 409 as above |
 | `POST /api/notes` | `{ text }` | `Snapshot` |
 | `GET /api/roasts` | | `{ id, title, roasted_at, total_s, drop_bt, green_weight_g, roasted_weight_g, batch_no, … }[]`, newest first; `batch_no` is the roast's, or for an imported Artisan file the one its name starts with (`BR011_…`) |
 | `GET /api/roasts/{id}` | | the roast (`.roast.json` content); each sample also carries `ror` (°C/min), computed as the live value |
@@ -249,7 +252,7 @@ to 1.16 cannot be read when it is taken over, every change is refused with
 | `GET /api/backup` | | `{ dir, keep, last }` — the backup folder (`null`: none), how many backups stay there, and how the last one went: `{ at, ok, path?, bytes?, error? }` or `null` |
 | `PUT /api/backup` | `{ dir: string \| null, keep?: number }` | as `GET`; `dir` is a full path and is created right away (400 if that fails), `null` or empty turns backups off |
 | `POST /api/backup/run` | | as `GET`, after a backup made now; 400 with the reason if none is set or it failed |
-| `GET /api/audio` | | `{ settings: { mode: "mark"\|"show"\|"off", device: string \| null, sensitivity: "low"\|"normal"\|"high", record: boolean }, devices: string[], status }` — listening for cracks (ADR 0021); `status` as the snapshot's `audio`; `device` null is the system's default input |
+| `GET /api/audio` | | `{ settings: { mode: "ask"\|"mark"\|"show"\|"off", device: string \| null, sensitivity: "low"\|"normal"\|"high", record: boolean }, devices: string[], status }` — listening for cracks (ADR 0021); `status` as the snapshot's `audio`; `device` null is the system's default input |
 | `PUT /api/audio` | `settings` (all fields; missing ones take their defaults) | as `GET`; saved; a running recording listens again with them, keeping what was heard |
 | `POST /api/shutdown` | | 202; the daemon exits as on Ctrl-C (safe state if the burner is on, recording saved) |
 

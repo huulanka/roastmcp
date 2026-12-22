@@ -264,16 +264,18 @@ export function SoundView({
   const { t } = useTranslation();
   const canvas = useRef<HTMLCanvasElement>(null);
   const audio = snapshot.audio;
-  const heard = (audio?.heard ?? []).map((h) => {
-    const ev = snapshot.events.find((e) => e.kind === h.kind);
-    const state =
-      ev?.origin === "detector" ? t("marked") : ev ? t("you marked it") : t("not marked");
-    return {
-      kind: h.kind,
-      t: h.t,
-      label: `${t(EVENT_NAME[h.kind])} ${formatClock(h.t - (base ?? 0))} · ${state}`,
-    };
-  });
+  const heard = (audio?.heard ?? [])
+    .filter((h) => !h.declined)
+    .map((h) => {
+      const ev = snapshot.events.find((e) => e.kind === h.kind);
+      const state =
+        ev?.origin === "detector" ? t("marked") : ev ? t("you marked it") : t("not marked");
+      return {
+        kind: h.kind,
+        t: h.t,
+        label: `${t(EVENT_NAME[h.kind])} ${formatClock(h.t - (base ?? 0))} · ${state}`,
+      };
+    });
   const marks = useRef<Marks>({ pops, heard, base: base ?? 0 });
   const labels = useRef<Labels>({
     crackBand: t("Crack band 0.4–4 kHz · first crack"),

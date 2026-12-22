@@ -16,42 +16,62 @@ export interface HeardBanner {
   t: number;
   bt: number | null;
   pops: number;
-  /** The heard crack is the roast's mark (mode "mark"); otherwise only shown. */
-  marked: boolean;
-  /** Enter marks it now. */
+  /**
+   * `ask`: waits for the person's yes or no; `confirmed`: they said yes;
+   * `marked`: marked by itself (mode "mark"); `shown`: only shown.
+   */
+  state: "ask" | "confirmed" | "marked" | "shown";
+  /** Below this it comes earlier than expected; null when it does not. */
+  early: number | null;
+  /** Enter says yes, or marks it now. */
   enter: boolean;
   /** Identity, for dismissing. */
   key: string;
 }
 
+/** A crack this far below the usual temperature is told as early, °C. */
+const EARLY_C = 5;
+
 /**
- * The newest heard crack worth a banner: heard less than 90 s ago, not
- * marked by a person or an AI since, not dismissed.
+ * The newest heard crack worth a banner. A question stays until it is
+ * answered or somebody marks that crack; everything else goes after 90 s,
+ * once dismissed, or when a person or an AI marked it.
  */
 export function heardBanner(
-  snapshot: Pick<Snapshot, "t" | "events" | "audio">,
+  snapshot: Pick<Snapshot, "t" | "events" | "audio"> & Partial<Pick<Snapshot, "first_crack">>,
   dismissed: ReadonlySet<string>,
 ): HeardBanner | null {
   const now = snapshot.t;
   const heard = snapshot.audio?.heard ?? [];
   if (now === null || heard.length === 0) return null;
   const latest = heard
-    .filter((h) => ANNOUNCED.includes(h.kind))
+    .filter((h) => ANNOUNCED.includes(h.kind) && !h.declined)
     .reduce<HeardMark | null>((a, b) => (a === null || b.t > a.t ? b : a), null);
   if (!latest) return null;
   const age = now - latest.t;
-  if (age > BANNER_S) return null;
   const key = `${latest.kind}@${latest.t.toFixed(1)}`;
   if (dismissed.has(key)) return null;
   const ev = snapshot.events.find((e) => e.kind === latest.kind);
-  if (ev && ev.origin !== "detector") return null;
+  const asks = snapshot.audio?.mode === "ask";
+  let state: HeardBanner["state"];
+  if (!ev) state = asks ? "ask" : "shown";
+  else if (ev.origin === "detector") state = "marked";
+  else if (asks && ev.origin === "human" && Math.abs(ev.t - latest.t) < 0.05) state = "confirmed";
+  else return null;
+  if (state !== "ask" && age > BANNER_S) return null;
+  const usual = latest.kind === "first_crack_start" ? snapshot.first_crack?.bt : undefined;
+  const early =
+    usual !== undefined && typeof latest.bt === "number" && latest.bt < usual - EARLY_C
+      ? usual
+      : null;
   return {
     kind: latest.kind,
     t: latest.t,
     bt: latest.bt ?? null,
     pops: latest.pops,
-    marked: ev?.origin === "detector",
-    enter: age <= ENTER_S,
+    state,
+    early,
+    enter: state !== "confirmed" && age <= ENTER_S,
     key,
   };
 }
@@ -74,7 +94,7 @@ export function popsWithin(
 }
 
 /** What the microphone pill says. */
-export type MicLook = "off" | "idle" | "starting" | "listening" | "heard" | "problem";
+export type MicLook = "off" | "idle" | "starting" | "listening" | "asking" | "heard" | "problem";
 
 export function micLook(audio: AudioStatus | undefined, events: Snapshot["events"]): MicLook {
   if (!audio || audio.state === "off") return "off";
@@ -82,6 +102,13 @@ export function micLook(audio: AudioStatus | undefined, events: Snapshot["events
   if (audio.state === "idle") return "idle";
   if (audio.state === "starting") return "starting";
   if (events.some((e) => e.kind === "first_crack_start" && e.origin === "detector")) return "heard";
+  const fc = events.some((e) => e.kind === "first_crack_start");
+  if (
+    audio.mode === "ask" &&
+    !fc &&
+    audio.heard.some((h) => h.kind === "first_crack_start" && !h.declined)
+  )
+    return "asking";
   return "listening";
 }
 
@@ -116,7 +143,7 @@ export interface HeardVsMarked {
 }
 
 export function heardVsMarked(roast: Pick<Roast, "events" | "sound">): HeardVsMarked | null {
-  const heard = roast.sound?.heard?.find((h) => h.kind === "first_crack_start");
+  const heard = roast.sound?.heard?.find((h) => h.kind === "first_crack_start" && !h.declined);
   if (!heard) return null;
   const events = roast.events ?? [];
   const base = events.find((e) => e.kind === "charge")?.t ?? 0;

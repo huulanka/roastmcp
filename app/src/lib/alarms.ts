@@ -68,6 +68,10 @@ export const PATTERNS: { re: RegExp; key: string }[] = [
     key: "{{kind}} heard and marked: {{at}} ({{n}} pops). Your mark replaces it.",
   },
   {
+    re: /^(?<kind>\S+) heard: (?<at>.+) \((?<n>\d+) pops\)\. A person confirms it in the app; nothing follows it until then\.$/,
+    key: "{{kind}} heard: {{at}} ({{n}} pops). A person confirms it in the app; nothing follows it until then.",
+  },
+  {
     re: /^Not listening for first crack: (?<why>.+)\.$/,
     key: "Not listening for first crack: {{why}}.",
   },

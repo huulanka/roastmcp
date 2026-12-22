@@ -586,7 +586,7 @@ fn tools() -> Value {
         "cool_end"
     ]);
     let mut tools = json!([
-        {"name": "get_status", "description": "Current state: connection, roast state, BT, rate of rise (°C/min), actuators, events, phases, safety (lease, presence, emergency stop), recent alarms; first_crack (the BT where first crack usually comes for this lot, and the window a heard crack is believed in) and audio (whether the daemon listens, crack-band pops in the last 20 s, high-band pops in the last 10 s). Events with origin detector were heard by the microphone; a person's mark replaces them.",
+        {"name": "get_status", "description": "Current state: connection, roast state, BT, rate of rise (°C/min), actuators, events, phases, safety (lease, presence, emergency stop), recent alarms; first_crack (the BT where first crack usually comes for this lot, and the window a heard crack is believed in) and audio (whether the daemon listens, crack-band pops in the last 20 s, high-band pops in the last 10 s). Events with origin detector were heard by the microphone; a person's mark replaces them. With audio.mode ask, a heard crack (audio.heard, alarm crack_asked) is only a question to the person: nothing follows it until they say yes in the app or mark first crack, so ask them; do not mark it on the microphone's word alone.",
          "inputSchema": {"type": "object", "properties": {}}},
         {"name": "get_curve", "description": "The curve of the running roast (or the preview), downsampled. Times are recording seconds; subtract charge_t for roast time.",
          "inputSchema": {"type": "object", "properties": {

@@ -39,7 +39,7 @@ describe("heardBanner", () => {
       { t: 480, events: [ev("first_crack_start", 460, "detector")], audio: audio({ heard }) },
       new Set(),
     );
-    expect(b).toMatchObject({ kind: "first_crack_start", marked: true, enter: true, pops: 7 });
+    expect(b).toMatchObject({ kind: "first_crack_start", state: "marked", enter: true, pops: 7 });
     const later = heardBanner(
       { t: 520, events: [ev("first_crack_start", 460, "detector")], audio: audio({ heard }) },
       new Set(),
@@ -62,7 +62,28 @@ describe("heardBanner", () => {
 
   it("shows a crack heard in show mode as not marked", () => {
     const b = heardBanner({ t: 470, events: [], audio: audio({ heard, mode: "show" }) }, new Set());
-    expect(b?.marked).toBe(false);
+    expect(b?.state).toBe("shown");
+  });
+
+  it("asks until it is answered, says when it is early, and shows a yes briefly", () => {
+    const asking = audio({ heard, mode: "ask" });
+    const first_crack = { bt: 203, low: 195, high: 205, roasts: 3, basis: "lot" as const };
+    const b = heardBanner({ t: 470, events: [], audio: asking, first_crack }, new Set());
+    expect(b).toMatchObject({ state: "ask", enter: true, early: 203 });
+    // Late, it still asks, but Enter has its usual meaning again.
+    const late = heardBanner({ t: 700, events: [], audio: asking }, new Set());
+    expect(late).toMatchObject({ state: "ask", enter: false, early: null });
+    const yes = [ev("first_crack_start", 460, "human")];
+    expect(heardBanner({ t: 480, events: yes, audio: asking }, new Set())).toMatchObject({
+      state: "confirmed",
+      enter: false,
+    });
+    expect(heardBanner({ t: 560, events: yes, audio: asking }, new Set())).toBeNull();
+    // Marked by hand elsewhere, or declined: nothing to ask.
+    const own = [ev("first_crack_start", 466, "human")];
+    expect(heardBanner({ t: 480, events: own, audio: asking }, new Set())).toBeNull();
+    const no = audio({ mode: "ask", heard: [{ ...heard[0], declined: true }] });
+    expect(heardBanner({ t: 480, events: [], audio: no }, new Set())).toBeNull();
   });
 });
 
@@ -85,6 +106,9 @@ describe("hearing helpers", () => {
     expect(micLook(audio({ state: "idle" }), [])).toBe("idle");
     expect(micLook(audio(), [ev("first_crack_start", 1, "detector")])).toBe("heard");
     expect(micLook(audio(), [ev("first_crack_start", 1, "human")])).toBe("listening");
+    const heard = [{ kind: "first_crack_start" as const, t: 1, bt: 190, pops: 5 }];
+    expect(micLook(audio({ mode: "ask", heard }), [])).toBe("asking");
+    expect(micLook(audio({ mode: "show", heard }), [])).toBe("listening");
   });
 
   it("fills the bars only with pops that count toward first crack", () => {

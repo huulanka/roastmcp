@@ -62,18 +62,23 @@ pub fn listen_from(
 
 /// From when first crack may be heard once the beans are hot enough: the
 /// first reading at or after `from` (see [`listen_from`]) with the bean
-/// temperature at [`FC_MIN_BT_C`] or more. `curve` is `(t, bt)` in time
+/// temperature at `min_bt` or more, and never below [`FC_MIN_BT_C`].
+/// `min_bt` is where the lot's window begins: in TZUT-004 the series began
+/// at 182 °C, below the window, and was believed once the beans were inside
+/// it. `curve` is `(t, bt)` in time
 /// order. `None` while the beans are colder: pops before do not count, so
 /// a series cannot begin with the pops of the drying phase.
 #[must_use]
 pub fn hot_enough_from(
     from: Option<f64>,
+    min_bt: f64,
     curve: impl IntoIterator<Item = (f64, f64)>,
 ) -> Option<f64> {
     let from = from?;
+    let min_bt = min_bt.max(FC_MIN_BT_C);
     curve
         .into_iter()
-        .find(|&(t, bt)| t >= from && bt >= FC_MIN_BT_C)
+        .find(|&(t, bt)| t >= from && bt >= min_bt)
         .map(|(t, _)| t)
 }
 
@@ -188,6 +193,21 @@ impl CrackLogic {
     pub fn suppress(&mut self, kind: EventKind) {
         if !self.suppressed.contains(&kind) {
             self.suppressed.push(kind);
+        }
+    }
+
+    /// The person said a heard crack was none: listens for that kind again,
+    /// with pops from now on only.
+    pub fn listen_again(&mut self, kind: EventKind) {
+        self.suppressed.retain(|k| *k != kind);
+        if kind == EventKind::SecondCrackStart {
+            self.high.clear();
+        } else {
+            self.crack.clear();
+            self.earlier.clear();
+            self.since_fc = 0;
+            self.last_fc_pop = None;
+            self.counted_from = None;
         }
     }
 
@@ -520,9 +540,13 @@ mod tests {
             (430.0, 175.2),
         ];
         // Right after CHARGE the probe still reads the preheat: not counted.
-        assert_eq!(hot_enough_from(Some(380.0), curve), Some(430.0));
-        assert_eq!(hot_enough_from(Some(440.0), curve), None, "not yet");
-        assert_eq!(hot_enough_from(None, curve), None, "before CHARGE");
+        assert_eq!(hot_enough_from(Some(380.0), 170.0, curve), Some(430.0));
+        assert_eq!(hot_enough_from(Some(440.0), 170.0, curve), None, "not yet");
+        assert_eq!(hot_enough_from(None, 170.0, curve), None, "before CHARGE");
+        // A lot that cracks later is listened to later.
+        assert_eq!(hot_enough_from(Some(380.0), 184.5, curve), None);
+        let on = [(430.0, 175.2), (460.0, 184.6)];
+        assert_eq!(hot_enough_from(Some(380.0), 184.5, on), Some(460.0));
     }
 
     #[test]
@@ -597,6 +621,24 @@ mod tests {
         assert!(l.tick(760.0, &c).is_none());
         let end = l.tick(771.0, &c).unwrap_or_else(|| panic!("no end"));
         assert_eq!(end.t, 740.0);
+    }
+
+    #[test]
+    fn after_a_no_it_listens_again_with_new_pops_only() {
+        let mut l = CrackLogic::new(Sensitivity::Normal);
+        let c = ctx(190.0);
+        let first = (0..5).filter_map(|i| l.pop(pop(410.0 + f64::from(i), Band::Crack), &c));
+        assert_eq!(first.count(), 1);
+        l.listen_again(EventKind::FirstCrackStart);
+        // Four more do not make a crack together with the declined ones.
+        for i in 0..4 {
+            assert!(l.pop(pop(416.0 + f64::from(i), Band::Crack), &c).is_none());
+        }
+        let mut heard = Vec::new();
+        for i in 0..5 {
+            heard.extend(l.pop(pop(470.0 + f64::from(i), Band::Crack), &c));
+        }
+        assert_eq!(heard.iter().map(|h| h.t).collect::<Vec<_>>(), vec![470.0]);
     }
 
     #[test]

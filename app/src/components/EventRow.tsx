@@ -25,21 +25,26 @@ import { applySnapshot } from "@/state/live.ts";
 export function PrimaryButton({
   action,
   onRun,
+  enter,
 }: {
   action: PrimaryAction | null;
   onRun: () => void;
+  /** Enter presses it; not while Enter answers a heard crack. */
+  enter: boolean;
 }) {
   const { t } = useTranslation();
   if (!action) return null;
   return (
     <Button size="lg" onClick={onRun} className="min-w-52 justify-between">
       {primaryLabel(t, action)}
-      <kbd
-        aria-hidden="true"
-        className="rounded-sm bg-brand-foreground/15 px-2 py-0.5 font-sans text-[13px] font-medium"
-      >
-        ↵
-      </kbd>
+      {enter && (
+        <kbd
+          aria-hidden="true"
+          className="rounded-sm bg-brand-foreground/15 px-2 py-0.5 font-sans text-[13px] font-medium"
+        >
+          ↵
+        </kbd>
+      )}
     </Button>
   );
 }

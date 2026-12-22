@@ -2211,6 +2211,7 @@ impl Engine {
                 !auto && e.origin != EventOrigin::Detector
             });
         }
+        self.heard_before_charge();
         self.state = RoastState::Recording;
         self.detector = EventDetector::default();
         self.reset_recipe();
@@ -2996,12 +2997,22 @@ impl Engine {
                 return Err(Fail::conflict("start a recording first", None));
             }
         }
-        let t = self.latest_t();
+        self.mark_event_at(kind, origin, self.latest_t(), self.last_bt)
+    }
+
+    /// Marks an event of the running recording at `t`.
+    fn mark_event_at(
+        &mut self,
+        kind: EventKind,
+        origin: EventOrigin,
+        t: f64,
+        bt: Option<f64>,
+    ) -> Result<RoastEvent, Fail> {
         let event = RoastEvent {
             t,
             kind,
             origin,
-            bt: self.last_bt,
+            bt,
         };
         // A marked event replaces one of the same kind, a detected one
         // included: phases, DTR, the plan and the archive use the marked one.
@@ -3334,10 +3345,8 @@ impl Engine {
         } else {
             RoastState::Recording
         };
-        if heard {
-            // Undo of a heard mark: not heard again in this roast (ADR 0021 §5).
-            self.heard_mark_undone(kind);
-        }
+        // What the detector does after an undo: ADR 0021 §5.
+        self.mark_undone(kind, heard);
         self.audit(serde_json::json!({"type": "event_removed", "kind": kind}));
         // Steps tied to the removed event wait again; others may be due.
         self.run_recipe();
@@ -3610,6 +3619,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let h = simulator(dir.path()).await;
         h.call(|e| {
+            e.hearing.settings.mode = crate::audio::AudioMode::Mark;
             e.start_recording(RecordingMeta::default()).unwrap();
             e.mark_event(EventKind::Charge, EventOrigin::Human).unwrap();
             // Five minutes in: first crack may be heard (from 3 min after CHARGE).
@@ -3719,6 +3729,69 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_heard_first_crack_waits_for_the_persons_yes() {
+        const FC: EventKind = EventKind::FirstCrackStart;
+        let dir = tempfile::tempdir().unwrap();
+        let h = simulator(dir.path()).await;
+        h.call(|e| {
+            assert_eq!(e.audio_settings().mode, crate::audio::AudioMode::Ask);
+            e.start_recording(RecordingMeta::default()).unwrap();
+            e.mark_event(EventKind::Charge, EventOrigin::Human).unwrap();
+            for ev in &mut e.roast.as_mut().unwrap().events {
+                ev.t -= 300.0;
+            }
+        })
+        .await
+        .unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        h.call(|e| {
+            assert_eq!(e.confirm_heard(FC).unwrap_err().status, 409);
+            assert_eq!(e.decline_heard(FC).unwrap_err().status, 409);
+            e.stop_hearing();
+            e.hearing.zero = None;
+            e.last_bt = Some(150.0);
+            e.on_audio(chunk(&[], 0.1));
+            let zero = e.hearing.zero.unwrap();
+            let scale = e.hearing.scale;
+            beans_hot_from(e, zero + 0.1 * scale);
+            e.last_bt = Some(193.0);
+            e.last_ror = Some(8.0);
+            let marked = |e: &Engine| e.roast.as_ref().unwrap().event(FC).cloned();
+            let asked = |e: &Engine| e.alarms.iter().filter(|a| a.kind == "crack_asked").count();
+
+            // Heard: the app asks, no mark is set.
+            e.on_audio(chunk(&[0.2, 0.25, 0.3, 0.35, 0.4], 0.45));
+            assert!(marked(e).is_none());
+            assert_eq!(asked(e), 1);
+
+            // "No": new pops may be first crack again, the old ones not.
+            let s = e.decline_heard(FC).unwrap();
+            assert!(s.audio.heard[0].declined);
+            assert_eq!(e.confirm_heard(FC).unwrap_err().status, 409);
+            e.on_audio(chunk(&[0.5, 0.55, 0.6, 0.65], 0.68));
+            assert_eq!(asked(e), 1);
+            e.on_audio(chunk(&[0.7], 0.75));
+            assert_eq!(asked(e), 2);
+
+            // "Yes": the person's mark, at the first pop.
+            let ev = e.confirm_heard(FC).unwrap();
+            assert_eq!(ev.origin, EventOrigin::Human);
+            assert!((ev.t - (zero + 0.5 * scale)).abs() < 1e-9);
+            assert_eq!(ev.bt, Some(193.0));
+            assert_eq!(marked(e), Some(ev));
+            assert_eq!(e.confirm_heard(FC).unwrap_err().status, 409);
+
+            // Undone, it does not ask about the same pops, but about new ones.
+            e.unmark_event(FC).unwrap();
+            assert_eq!(e.confirm_heard(FC).unwrap_err().status, 409);
+            e.on_audio(chunk(&[0.8, 0.85, 0.9, 0.95, 1.0], 1.05));
+            assert_eq!(asked(e), 3);
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
     async fn a_model_that_hits_the_marks_better_decides_first_crack() {
         use roast_audio::model::{Evaluation, FEATURES, Model};
         // A model that only knows the pop counts: ten pops a second is first
@@ -3746,6 +3819,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let h = simulator(dir.path()).await;
         h.call(move |e| {
+            e.hearing.settings.mode = crate::audio::AudioMode::Mark;
             e.opts
                 .store
                 .set_setting(roast_audio::model::SETTINGS_KEY, &model)

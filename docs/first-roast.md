@@ -161,9 +161,12 @@ latched the safe state.
    - Put a microphone close to the drum (a clip-on or USB microphone a hand's
      width from the chaff collector, out of the hot air), and keep it in the
      same place every roast.
-   - Mode **Markieren** while you roast by hand; **Anzeigen** while a recipe
-     or the autopilot runs until the detector has proved itself on your
-     recordings (`roastmcp audio eval`). Always mark first crack yourself.
+   - By default it asks (**Fragen**): "1. Crack? 6:50 · 182.0 °C". The
+     recipe and the autopilot follow only after your yes (Enter in the first
+     45 s); after a no it goes on listening. If you hear first crack and it
+     does not ask, mark it yourself. **Selbst setzen** marks without asking:
+     only once the detector has proved itself on your recordings
+     (`roastmcp audio eval`).
    - Keep the sound of a few roasts (settings) so `audio eval` and
      `audio train` have something to learn from.
 5. DROP, marked or detected, saves the roast as `.roast.json` and `.alog`
