@@ -291,7 +291,7 @@ function MachineStatus({
           className="flex h-touch min-w-24 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 text-[13px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <span className={cn("size-2 rounded-pill", linkOk ? "bg-ok" : "bg-danger-text")} />
-          <span className="max-w-48 min-w-0 truncate">
+          <span className="max-w-26 min-w-0 truncate 2xl:max-w-48">
             {machine.simulated ? t("Simulator") : machine.name}
           </span>
         </button>
@@ -364,17 +364,31 @@ function AiStatus({ snapshot }: { snapshot: Snapshot }) {
   const left = isAiHolder(s.lease_holder) ? s.lease_remaining_s : null;
   return (
     <span className="flex items-center gap-2">
-      {/* Beside an AI's pill the bar is crowded: the mark and the switch stay. */}
-      {autopilot && <AutopilotSwitch snapshot={snapshot} compact={isAiHolder(s.lease_holder)} />}
+      {/* Beside an AI's pill or the presence button the bar is crowded: the
+          mark and the switch stay. */}
+      {autopilot && (
+        <AutopilotSwitch snapshot={snapshot} compact={isAiHolder(s.lease_holder) || askPresence} />
+      )}
       {leasePill && (
-        <span className="flex h-9 shrink-0 items-center gap-2 rounded-pill border border-border-strong bg-surface-raised px-3.5 text-[13px] whitespace-nowrap">
+        <span
+          title={
+            s.lease_holder ? t("{{holder}} in control", { holder: s.lease_holder }) : undefined
+          }
+          className={cn(
+            // Gives way so that the emergency stop always stays in view.
+            "flex h-9 max-w-44 items-center gap-2 rounded-pill border border-border-strong bg-surface-raised px-3 text-[13px] whitespace-nowrap 2xl:max-w-none",
+            askPresence && "hidden 2xl:flex",
+          )}
+        >
           {s.lease_holder ? (
             <>
-              {s.lease_holder === PREHEAT_HOLDER
-                ? t("Preheating")
-                : t("{{holder}} in control", { holder: s.lease_holder })}
+              <span className="truncate">
+                {s.lease_holder === PREHEAT_HOLDER
+                  ? t("Preheating")
+                  : t("{{holder}} in control", { holder: s.lease_holder.replace(/^mcp:/, "") })}
+              </span>
               {left !== null && (
-                <span className="tabular text-muted-foreground">
+                <span className="hidden shrink-0 tabular text-muted-foreground 2xl:inline">
                   ·{" "}
                   {t("{{t}} left", {
                     t: left < 60 ? `${Math.max(0, Math.round(left))} s` : formatClock(left),
@@ -395,7 +409,7 @@ function AiStatus({ snapshot }: { snapshot: Snapshot }) {
         >
           {t("I'm at the roaster")}
           {/* Beside the autopilot's pill the bar has no room for the key. */}
-          {!autopilot && <Kbd className="ml-1 hidden sm:inline-flex">{t("Space")}</Kbd>}
+          {!autopilot && <Kbd className="ml-1 hidden 2xl:inline-flex">{t("Space")}</Kbd>}
         </Button>
       )}
     </span>
@@ -429,7 +443,7 @@ export function TopBar({
   return (
     // One line from 1280 px on: a second line would push the controls (and
     // the cooling switch) out of view during a roast; the title gives way.
-    <header className="flex flex-wrap items-center gap-x-7 gap-y-3 border-b border-border px-gutter py-3.5 xl:flex-nowrap">
+    <header className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-border px-gutter py-3.5 xl:flex-nowrap">
       <div className="flex min-w-0 flex-[1_1_18rem] items-center gap-3.5">
         <BeanMark className="size-7.5 shrink-0" />
         <div className="flex min-w-0 flex-col">
@@ -437,7 +451,10 @@ export function TopBar({
           <span className="truncate text-[13px] text-muted-foreground">{meta}</span>
         </div>
       </div>
-      <nav aria-label={t("Screens")} className="flex gap-1 rounded-lg bg-segment-track p-1">
+      <nav
+        aria-label={t("Screens")}
+        className="flex shrink-0 gap-1 rounded-lg bg-segment-track p-1"
+      >
         {(["roast", "inventory", "archive", "dashboard", "profiles", "care"] as const).map((s) => (
           <button
             key={s}
@@ -445,7 +462,7 @@ export function TopBar({
             onClick={() => onScreen(s)}
             aria-current={screen === s ? "page" : undefined}
             className={cn(
-              "inline-flex h-touch cursor-pointer items-center rounded-md px-4.5 text-sm transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              "inline-flex h-touch cursor-pointer items-center rounded-md px-3 text-sm transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 2xl:px-4.5",
               screen === s
                 ? "bg-surface-selected font-medium text-foreground"
                 : "text-muted-foreground hover:text-foreground",
@@ -473,7 +490,7 @@ export function TopBar({
           </button>
         ))}
       </nav>
-      <div className="flex min-w-fit flex-[1_1_18rem] items-center justify-end gap-3">
+      <div className="flex min-w-fit flex-[1_1_18rem] items-center justify-end gap-2 2xl:gap-3">
         <MachineStatus snapshot={snapshot} onConnect={onConnect} />
         {snapshot && <AiStatus snapshot={snapshot} />}
         <SettingsMenu />
