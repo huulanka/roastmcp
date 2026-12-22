@@ -312,7 +312,7 @@ fn simulate(c: &Calibration, target: &ProfileTarget, batch_kg: f64) -> Result<Ru
     let mut runner = RecipeRun::new(&target.actions);
     let mut events: Vec<(EventKind, f64)> = Vec::new();
     let mut state = c.at_charge(charge, batch_kg);
-    let mut bt = Vec::with_capacity(drop_s as usize + 1);
+    let mut bt = Vec::new();
     for s in 0..=drop_s.round() as usize {
         let (t, now) = (s as f64, state.probe_c);
         let rising = bt.last().is_some_and(|last| now > *last);
