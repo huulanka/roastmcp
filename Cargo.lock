@@ -1780,6 +1780,7 @@ dependencies = [
  "roast-bluetooth",
  "roast-core",
  "roast-machine",
+ "roast-twin",
  "serialport",
  "thiserror 2.0.21",
  "tracing",

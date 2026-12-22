@@ -1,6 +1,6 @@
 [package]
 name = "roast-twin"
-description = "Digital twin: thermal model, simulated driver and calibration"
+description = "Digital twin: the thermal model behind the simulator and predictions"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
