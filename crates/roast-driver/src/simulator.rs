@@ -78,7 +78,6 @@ impl SimulatedMachine {
         let inputs = Inputs {
             burner: self.get(Actuator::Burner),
             air: self.get(Actuator::Air),
-            cooling: self.get(Actuator::Cooling) > 0.0,
             batch_kg: if self.beans { BATCH_KG } else { 0.0 },
         };
         self.state = roast_twin::advance(&self.params, self.state, &inputs, seconds);
@@ -189,6 +188,22 @@ mod tests {
         // 38 % holds about 200 °C.
         let m = preheated();
         assert!((194.0..206.0).contains(&m.probe()), "holds {}", m.probe());
+    }
+
+    /// The daemon switches the bean cooling on up to 30 s before DROP. Its
+    /// tray is outside the drum: on the Cubean+ the beans went on heating.
+    #[test]
+    fn the_bean_cooling_leaves_the_beans_in_the_drum_alone() {
+        let roast = |cooling: f64| {
+            let mut m = preheated();
+            m.on_event(EventKind::Charge);
+            m.set(Actuator::Burner, 80.0);
+            m.advance(300.0);
+            m.set(Actuator::Cooling, cooling);
+            m.advance(30.0);
+            m.probe()
+        };
+        assert!((roast(100.0) - roast(0.0)).abs() < 1e-9);
     }
 
     #[test]
