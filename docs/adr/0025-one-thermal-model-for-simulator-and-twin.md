@@ -82,3 +82,19 @@ The simulator keeps its default parameters: the autopilot is tested on them.
   DROP would come, and gives the range that held 80 % of the left-out roasts.
   That range was found with recorded controls and machine-wide and per-lot
   fits; a recipe unlike any roast so far can miss it.
+
+## Amendment: the live forecast (2026-12-23)
+- From CHARGE on an `Observer` follows the readings (`roastd::engine::forecast`)
+  and carries the rest of this roast's recipe forward, as adjusted. Without a
+  recipe burner and air stay as they are.
+- It is shown from dry end to DROP, because its range was measured there; until
+  then, and with under 4 roasts, the straight projection stays.
+- DROP is a window, from the earliest to the latest time the range reaches the
+  drop temperature, or "not reached". Beyond four minutes the range is at least
+  the preview's.
+- **It controls nothing.** The autopilot, the recipe runner, the cooling before
+  DROP and the safety layer keep the projection they had. Using the forecast
+  for control needs a decision of its own.
+- The simulator is its own model and would be forecast exactly. It shows the
+  range measured on a real Cubean+, so that practice does not teach false
+  confidence.

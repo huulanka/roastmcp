@@ -129,6 +129,11 @@ interface Snapshot {
              state: "waiting" | "due" | "done" | "passed" | "skipped" | "replaced";
              adjusted: boolean }[];
   };
+  forecast: null | {                     // the digital twin, from dry end to DROP (ADR 0025); for people, controls nothing
+    points: { t: number; bt: number; low: number; high: number }[];  // every 10 s for 4 min, now first; t since CHARGE
+    drop: null | { bt: number; from_s: number | null; to_s: number | null };  // the drop temperature comes between the two (80 %); null: not within 10 min
+    with_recipe: boolean;                // the recipe's coming steps are in it, else burner and air stay
+  };
   projection: null | {                   // between CHARGE and DROP, once the RoR is positive
     bt_60s: number | null;
     next: null | { kind: "first_crack_start" | "drop"; bt: number; eta_s: number | null };
@@ -280,7 +285,7 @@ The server sends JSON text messages:
 `roastmcp mcp` is an MCP server on stdio that forwards to this API using
 `daemon.json`. Tools: `get_status`, `get_curve`, `wait` (up to 30 s, then a
 compact status: roast time, BT, RoR, actuators, the plan's deviation and next
-recipe step, the recipe's open steps, the projection, lease and presence,
+recipe step, the recipe's open steps, the projection, the forecast, lease and presence,
 and only the events and alarms new since the last `get_status` or `wait`;
 `full: true` returns the whole status), `mark_event`, `add_note`,
 `request_control` (also while the preheat holds, ADR 0019), `release_control`,

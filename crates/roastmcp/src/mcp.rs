@@ -21,7 +21,9 @@ times seconds, actuator values percent. Read with get_status and get_curve; use 
 a roast. get_status also shows the reference (an earlier roast, or a profile's plan): its BT and \
 RoR at the same time since CHARGE and the difference to now, and for a profile the next recipe \
 step and when it is due; plus a projection (BT in 60 s, the next milestone and when it is \
-reached). set_reference picks a roast or a profile. Profiles are the roaster's plans: read them \
+reached) and, from dry end on, a forecast by the digital twin (BT for the next minutes and when the \
+drop temperature comes, with the recipe's coming steps; low to high and from_s to to_s hold 80 % of \
+the roasts, so tell the person the range). set_reference picks a roast or a profile. Profiles are the roaster's plans: read them \
 with list_profiles and get_profile, develop them with the person through create_profile and \
 add_profile_version (every change is a new version they see at once in the app's Profile tab), \
 and roast one with start_recording(profile). Before you propose a recipe, try it with \
@@ -519,6 +521,19 @@ fn build_plan(
     Ok(target)
 }
 
+/// The live forecast without its curve: in 2 and in 4 minutes, and DROP.
+fn forecast_compact(forecast: Option<&Value>) -> Value {
+    let Some(f) = forecast.filter(|f| f.is_object()) else {
+        return Value::Null;
+    };
+    json!({
+        "in_2_min": f.pointer("/points/12"),
+        "in_4_min": f.pointer("/points/24"),
+        "drop": f.get("drop"),
+        "with_recipe": f.get("with_recipe"),
+    })
+}
+
 /// A twin's preview beside the plan it was made for.
 fn preview_json(preview: &Value, target: &ProfileTarget) -> Value {
     let (curve, m) = design::from_target(target);
@@ -623,7 +638,7 @@ fn tools() -> Value {
          "inputSchema": {"type": "object", "properties": {
             "every_s": num("Spacing between points, seconds (default 10)."),
             "last_s": num("Only the last N seconds (default: all).")}}},
-        {"name": "wait", "description": "Waits up to 30 s, then returns a compact status: time, BT, RoR, actuators, the plan's deviation and next recipe step, the recipe's open steps (and whether the daemon sets them), the projection, lease and presence, and only the events and alarms that are new since your last get_status or wait. full: true returns the whole get_status instead. Keeps your control lease alive.",
+        {"name": "wait", "description": "Waits up to 30 s, then returns a compact status: time, BT, RoR, actuators, the plan's deviation and next recipe step, the recipe's open steps (and whether the daemon sets them), the projection, the forecast, lease and presence, and only the events and alarms that are new since your last get_status or wait. full: true returns the whole get_status instead. Keeps your control lease alive.",
          "inputSchema": {"type": "object", "properties": {
             "seconds": num("1-30"),
             "full": {"type": "boolean", "description": "Return the whole status (default false)."}}, "required": ["seconds"]}},
@@ -942,6 +957,7 @@ fn compact_status(seen: &mut Seen, s: &Value) -> Value {
         "actuators": safety.get("actuators"),
         "reference": reference,
         "projection": s.get("projection"),
+        "forecast": forecast_compact(s.get("forecast")),
         "recipe": recipe_compact(s.get("recipe")),
         "preheat": s.get("preheat"),
         "autopilot": s.get("autopilot"),

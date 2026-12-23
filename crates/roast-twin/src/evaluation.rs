@@ -147,7 +147,7 @@ pub fn predict(calibration: &Calibration, roast: &Recording) -> Outcome {
             continue;
         }
         next = now.t + EVERY_S;
-        let forecast = observer.forecast(LONGEST_S, |s| {
+        let forecast = observer.forecast(LONGEST_S, |s, _| {
             let r = reading_at(readings, now.t + s as f64);
             (r.burner, r.air)
         });

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { api } from "@/api/client.ts";
 import type { Snapshot } from "@/api/types.ts";
+import { LiveForecast } from "@/components/LiveForecast.tsx";
 import {
   Dialog,
   DialogContent,
@@ -210,13 +211,15 @@ export function RoastScreen({ onConnect }: { onConnect: () => void }) {
   const note = useMemo(() => latestAiNote(notes), [notes]);
 
   const projection = snapshot?.projection ?? null;
+  // The digital twin's forecast takes the place of the straight line.
+  const forecast = (recording && snapshot?.forecast) || null;
   // A milestone the bean temperature has already passed is no longer a target.
   const rawNext = projection?.next ?? null;
   const next =
     rawNext && !(typeof snapshot?.bt === "number" && rawNext.bt < snapshot.bt) ? rawNext : null;
   const nextLabel = next
     ? next.kind === "drop"
-      ? next.eta_s !== null
+      ? next.eta_s !== null && !forecast
         ? t("Drop {{bt}}° ~ in {{eta}}", {
             bt: formatNumber(next.bt, 0),
             eta: formatClock(next.eta_s),
@@ -241,7 +244,9 @@ export function RoastScreen({ onConnect }: { onConnect: () => void }) {
     chargeT: base,
     firstCrackT,
   });
-  const planDrop = planProg.drop;
+  // One estimate on screen: the forecast's window, not the straight line's.
+  const planDrop = planProg.drop && forecast ? { ...planProg.drop, eta_s: null } : planProg.drop;
+  const hasPlanDrop = planDrop !== null;
   const showDrop =
     planDrop !== null &&
     planDrop.remaining > 0 &&
@@ -262,7 +267,7 @@ export function RoastScreen({ onConnect }: { onConnect: () => void }) {
     if (!recording || t0 === null || bt === null)
       return { now: null, projected: null, target: null };
     const x = t0 - (base ?? 0);
-    const bt60 = base !== null ? (projection?.bt_60s ?? null) : null;
+    const bt60 = base !== null && !forecast ? (projection?.bt_60s ?? null) : null;
     return {
       now: { x, bt },
       projected: bt60 !== null ? { x: x + 60, bt: bt60 } : null,
@@ -272,7 +277,7 @@ export function RoastScreen({ onConnect }: { onConnect: () => void }) {
           : dropBt !== null && dropLabel !== null
             ? { bt: dropBt, label: dropLabel }
             : // With a planned drop temperature, the reference's drop is no target.
-              next && nextLabel && !(planDrop && next.kind === "drop")
+              next && nextLabel && !(hasPlanDrop && next.kind === "drop")
               ? { bt: next.bt, label: nextLabel }
               : null,
     };
@@ -282,11 +287,12 @@ export function RoastScreen({ onConnect }: { onConnect: () => void }) {
     recording,
     base,
     projection?.bt_60s,
+    forecast,
     next,
     nextLabel,
     dropBt,
     dropLabel,
-    planDrop,
+    hasPlanDrop,
   ]);
 
   const refEvents = refCurve?.events ?? refStatus?.events ?? [];
@@ -384,6 +390,7 @@ export function RoastScreen({ onConnect }: { onConnect: () => void }) {
         <CurveLegend
           reference={refStatus ? refStatus.title : null}
           projection={overlay.projected !== null}
+          forecast={forecast !== null}
           onClearReference={() =>
             void attempt(async () => applySnapshot(await api.setReference(null)))
           }
@@ -393,7 +400,7 @@ export function RoastScreen({ onConnect }: { onConnect: () => void }) {
           onPanel={changePanel}
           mic={connected ? <MicPill snapshot={snapshot} onOpen={() => setMicOpen(true)} /> : null}
         />
-        <div className="flex h-[22rem] min-h-0 flex-col lg:h-auto lg:min-h-56 lg:flex-1">
+        <div className="flex h-[22rem] min-h-0 flex-col lg:h-auto lg:min-h-44 lg:flex-1">
           {panel === "sound" ? (
             <SoundView snapshot={snapshot} pops={pops} base={base} />
           ) : (
@@ -403,6 +410,7 @@ export function RoastScreen({ onConnect }: { onConnect: () => void }) {
               band={band}
               overlay={overlay}
               pops={chartPops}
+              forecast={forecast?.points}
               minSpanS={720}
               actuators
               view={chartView}
@@ -410,13 +418,14 @@ export function RoastScreen({ onConnect }: { onConnect: () => void }) {
             />
           )}
         </div>
+        {forecast && <LiveForecast forecast={forecast} />}
         {banner && (
           <HeardBannerBar banner={banner} base={base} onDismiss={() => dismissBanner(banner.key)} />
         )}
         {base !== null && (
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <PhaseLine phases={snapshot.phases} />
-            {plan && <PlanCard plan={plan} progress={planProg} />}
+            {plan && <PlanCard plan={plan} progress={{ ...planProg, drop: planDrop }} />}
           </div>
         )}
         <RoastScaleBar bt={snapshot.bt} target={scaleTarget} reference={scaleRef} />

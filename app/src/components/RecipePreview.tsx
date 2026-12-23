@@ -1,23 +1,10 @@
 import { useTranslation } from "react-i18next";
 
+import { Figure } from "@/components/Figure.tsx";
 import type { PreviewChange } from "@/lib/preview.ts";
 import type { Milestones } from "@/lib/profile.ts";
 import { formatClock, formatNumber } from "@/lib/units.ts";
 import type { PreviewState } from "@/state/preview.ts";
-
-function Figure({ name, value, note }: { name: string; value: string; note: string }) {
-  return (
-    <div className="flex min-w-0 flex-col">
-      <dt className="truncate text-[13px] text-muted-foreground">{name}</dt>
-      <dd className="flex min-w-0 items-baseline gap-2">
-        <span className="shrink-0 tabular text-lg font-semibold">{value}</span>
-        <span className="truncate tabular text-[13px] text-muted-foreground" title={note}>
-          {note}
-        </span>
-      </dd>
-    </div>
-  );
-}
 
 /** The three figures under the curve: DROP, first crack, and what changed. */
 export function PreviewFigures({

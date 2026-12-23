@@ -35,7 +35,9 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 
 use crate::driver_thread::{DriverCmd, DriverEvent, spawn_driver};
 use crate::files::{self, Archive};
+use crate::twin::Twin;
 
+mod forecast;
 mod hearing;
 pub use hearing::AudioStatus;
 
@@ -66,6 +68,8 @@ pub struct EngineHandle {
     tx: mpsc::UnboundedSender<Msg>,
     /// Pre-serialised WebSocket messages.
     pub updates: broadcast::Sender<Arc<str>>,
+    /// The digital twin (ADR 0025).
+    pub twin: Arc<Twin>,
 }
 
 impl EngineHandle {
@@ -274,6 +278,8 @@ pub struct Snapshot {
     control_seq: usize,
     reference: Option<ReferenceStatus>,
     projection: Option<Projection>,
+    /// The digital twin's forecast from dry end to DROP (ADR 0025).
+    forecast: Option<forecast::Forecast>,
     preheat: Option<PreheatStatus>,
     /// An AI that asked for control but needs a presence confirmation first;
     /// the app offers "I'm at the roaster" while this is set.
@@ -581,6 +587,9 @@ pub struct Engine {
     first_crack: Option<CrackExpectation>,
     /// Listening for cracks (ADR 0021).
     hearing: hearing::Hearing,
+    twin: Arc<Twin>,
+    /// Where the running roast is heading; for people only (ADR 0025).
+    forecast: forecast::Forecasting,
 }
 
 /// Where the person's choice to ask for presence is kept (ADR 0023).
@@ -612,8 +621,11 @@ pub fn start(opts: EngineOptions) -> EngineHandle {
     let hearing = hearing::Hearing::new(crate::audio::load_settings(&opts.store), &opts.store);
     let mut safety = Safety::new(SafetyConfig::from_profile(&opts.profile));
     safety.set_presence_checks(load_presence_checks(&opts.store));
+    let twin = Arc::new(Twin::new(Arc::clone(&opts.store)));
     let mut engine = Engine {
         hearing,
+        twin: Arc::clone(&twin),
+        forecast: forecast::Forecasting::default(),
         archive,
         safety,
         opts,
@@ -700,7 +712,7 @@ pub fn start(opts: EngineOptions) -> EngineHandle {
             }
         }
     });
-    EngineHandle { tx, updates }
+    EngineHandle { tx, updates, twin }
 }
 
 impl Engine {
@@ -766,6 +778,7 @@ impl Engine {
             recipe: self.recipe_status(now),
             autopilot: self.autopilot_status(now),
             projection: self.projection(&events, charge_t),
+            forecast: self.forecast.current.clone(),
             control_request: self
                 .control_request
                 .as_ref()
@@ -2141,6 +2154,7 @@ impl Engine {
             self.autopilot_trim();
         }
         self.cool_before_drop();
+        self.update_forecast();
         self.publish(Some(&point));
         if dropped {
             self.after_drop();
@@ -2844,6 +2858,7 @@ impl Engine {
         self.reset_curve();
         self.reset_recipe();
         self.first_crack = Some(self.crack_expectation());
+        self.prepare_forecast();
         self.start_hearing();
         self.state = RoastState::Recording;
         self.last_autosave = Instant::now();
@@ -2917,6 +2932,7 @@ impl Engine {
             roast.green_lot_id = Some(lot.id);
             roast.batch.beans = Some(lot.name);
             self.first_crack = Some(self.crack_expectation());
+            self.prepare_forecast();
         }
         if let Some(plan) = meta.plan {
             let reference = plan.reference_id;
@@ -4469,6 +4485,53 @@ mod tests {
                 .any(|l| l.request.source == CommandSource::Autopilot
                     && l.request.reason.as_deref() == Some("recipe 0:00: burner 85 %"))
         );
+    }
+
+    #[tokio::test]
+    async fn the_forecast_shows_from_dry_end_to_drop_and_commands_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = simulator(dir.path()).await;
+        h.call(|e| {
+            with_profile(e);
+            e.mark_event(EventKind::Charge, EventOrigin::Human).unwrap();
+        })
+        .await
+        .unwrap();
+        // Wait until the model is there and a reading came.
+        let shown = async |h: &EngineHandle| {
+            h.call(|e| serde_json::to_value(e.snapshot()).unwrap()["forecast"].clone())
+                .await
+                .unwrap()
+        };
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert!(shown(&h).await.is_null());
+        let log = |e: &mut Engine| e.roast.as_ref().unwrap().control_log.len();
+        let before = h
+            .call(move |e| {
+                e.mark_event(EventKind::DryEnd, EventOrigin::Human).unwrap();
+                e.update_forecast();
+                log(e)
+            })
+            .await
+            .unwrap();
+        let f = shown(&h).await;
+        assert_eq!(f["points"].as_array().unwrap().len(), 25, "{f}");
+        assert_eq!(f["with_recipe"], true);
+        let after = h
+            .call(move |e| {
+                let n = log(e);
+                for _ in 0..5 {
+                    e.update_forecast();
+                }
+                assert_eq!(log(e), n);
+                e.mark_event(EventKind::Drop, EventOrigin::Human).unwrap();
+                e.update_forecast();
+                n
+            })
+            .await
+            .unwrap();
+        assert_eq!(before, after);
+        assert!(shown(&h).await.is_null());
     }
 
     #[tokio::test]

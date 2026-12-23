@@ -56,6 +56,7 @@ function Switch<T extends string>({
 export function CurveLegend({
   reference,
   projection,
+  forecast = false,
   onClearReference,
   view,
   onView,
@@ -65,6 +66,8 @@ export function CurveLegend({
 }: {
   reference: string | null;
   projection: boolean;
+  /** The digital twin's curve is drawn instead. */
+  forecast?: boolean;
   onClearReference: () => void;
   /** The time axis: whole roast or following; omitted, no switch. */
   view?: ChartView;
@@ -139,6 +142,12 @@ export function CurveLegend({
           <li className="flex items-center gap-2">
             <Swatch className="border-t-2 border-dashed border-brand" />
             {t("Projection")}
+          </li>
+        )}
+        {!sound && forecast && (
+          <li className="flex items-center gap-2">
+            <Swatch className="border-t-2 border-dashed border-[var(--chart-forecast)]" />
+            {t("Forecast")}
           </li>
         )}
         {mic && <li className="flex items-center">{mic}</li>}

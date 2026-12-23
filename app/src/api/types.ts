@@ -346,6 +346,15 @@ export interface Projection {
   bt_60s: number | null;
   next: null | { kind: "first_crack_start" | "drop"; bt: number; eta_s: number | null };
 }
+/** Where the digital twin sees the roast going (ADR 0025); `t` and `*_s` in seconds since CHARGE. */
+export interface Forecast {
+  /** Every 10 s for the next 4 min, now first. */
+  points: PreviewPoint[];
+  /** The plan's drop temperature: reached between `from_s` and `to_s`; null: perhaps not. */
+  drop: { bt: number; from_s: number | null; to_s: number | null } | null;
+  /** The recipe's coming steps are in it. */
+  with_recipe: boolean;
+}
 /** Where first crack is expected in the running recording (ADR 0021). */
 export interface CrackExpectation {
   /** The bean temperature it usually starts at, °C. */
@@ -402,6 +411,8 @@ export interface Snapshot {
   /** Absent on daemons without reference support. */
   reference?: ReferenceStatus | null;
   projection?: Projection | null;
+  /** From dry end to DROP; absent on older daemons, null without enough roasts. */
+  forecast?: Forecast | null;
   /** Absent on daemons without preheat support. */
   preheat?: Preheat | null;
   /** An AI asked for control and waits for "I'm at the roaster". */
