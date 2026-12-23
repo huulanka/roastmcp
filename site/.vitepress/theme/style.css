@@ -1,0 +1,67 @@
+/* The app's colours (app/src/styles/tokens.css). */
+:root {
+  --vp-c-brand-1: #b53f00;
+  --vp-c-brand-2: #c44500;
+  --vp-c-brand-3: #c44500;
+  --vp-c-brand-soft: rgb(196 69 0 / 12%);
+  --vp-c-bg: #fbf7f1;
+  --vp-c-bg-alt: #f2eae1;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-bg-soft: #f2eae1;
+  --vp-home-hero-name-color: #b53f00;
+}
+
+.dark {
+  --vp-c-brand-1: #ff9a4d;
+  --vp-c-brand-2: #ff8c38;
+  --vp-c-brand-3: #c44500;
+  --vp-c-brand-soft: rgb(255 122 26 / 16%);
+  --vp-c-bg: #100b08;
+  --vp-c-bg-alt: #1a1310;
+  --vp-c-bg-elv: #241a15;
+  --vp-c-bg-soft: #1a1310;
+  --vp-home-hero-name-color: #ff9a4d;
+}
+
+.vp-doc img.shot,
+.vp-doc p > img {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  height: auto;
+}
+
+.vp-doc img.shot {
+  margin: 20px 0;
+}
+
+.dark .only-light,
+html:not(.dark) .only-dark {
+  display: none;
+}
+
+/* The app's window in place of the theme's small, square picture. */
+.VPHero .image-container {
+  width: 100% !important;
+  height: auto !important;
+  transform: none !important;
+}
+
+.VPHero .image-src {
+  position: static !important;
+  transform: none !important;
+  width: 100%;
+  max-width: 100% !important;
+  max-height: none !important;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+}
+
+.VPHero .image {
+  margin: 0 0 32px !important;
+}
+
+@media (min-width: 960px) {
+  .VPHero .image {
+    align-self: center;
+  }
+}

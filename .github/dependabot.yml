@@ -18,6 +18,9 @@ updates:
       - { dependency-name: typescript, update-types: ["version-update:semver-major"] }
       # Follows the Node version of CI, not the newest.
       - { dependency-name: "@types/node", update-types: ["version-update:semver-major"] }
+  - package-ecosystem: npm
+    directory: /site
+    schedule: { interval: monthly }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
