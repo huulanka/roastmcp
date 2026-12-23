@@ -40,6 +40,8 @@ as useful to anyone else with a supported roaster.
 
 ## Scope of 1.0
 
+This is the goal, not the state: the [roadmap](roadmap.md) says what is built.
+
 ### Roasting
 - Live bean temperature (and environment temperature where the machine has
   one), rate of rise with robust smoothing, phase display (drying, Maillard,

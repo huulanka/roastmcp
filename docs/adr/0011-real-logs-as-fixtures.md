@@ -20,3 +20,13 @@ notes, UUIDs, file paths).
 ## Consequences
 - Import and twin calibration are tested against reality in CI.
 - Contributors can add sanitized logs of their machines the same way.
+
+## Amendment (2026-12-22)
+The tool exists now: `roastmcp alog sanitize <files> --out <folder>`
+(`roast_alog::sanitize`). It keeps a list of keys known to hold measurements
+and machine data and drops all others, so a key that a future Artisan version
+adds is not passed on unseen. Bean names, dates and batch numbers go, too.
+The copies are numbered, because file names often are the title, and the tool
+lists the texts left in them for a person to check.
+
+No real logs are committed yet: the tests use small files written for them.

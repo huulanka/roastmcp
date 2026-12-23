@@ -33,36 +33,37 @@ still under the daemon's control and its safety rules ([ADR 0002](adr/0002-separ
 Cargo.toml              workspace
 crates/
   roast-core            domain types, units, curves, RoR, phases, event detection, metrics
-  roast-alog            Artisan .alog reader/writer, fixture sanitizer
+  roast-alog            Artisan .alog reader/writer, sanitizer for logs to share
   roast-machine         machine profiles (TOML), .aset import
-  roast-driver          RoasterDriver trait, TC4 serial driver, transports (serial, Bluetooth direct, mock, replay)
+  roast-driver          RoasterDriver trait, TC4 serial driver, transports (serial, Bluetooth direct, mock), the simulated driver
   roast-bluetooth       Bluetooth Classic RFCOMM links on macOS via IOBluetooth (ADR 0013); the only crate with unsafe code
-  roast-twin            thermal model (digital twin), simulated driver, calibration
+  roast-twin            thermal model of the roaster (ADR 0025)
   roast-safety          arbitration, limits, rate limits, AI lease, presence, overheat, e-stop
   roast-control         preheat, recipe runner and the autopilot's trim
   roast-audio           microphone capture, first-crack detector
   roast-store           SQLite schema, storage and backups
-  roast-api             API and event types shared by daemon, app and MCP (exported to TypeScript)
-  roastd                the daemon: session engine, HTTP/WebSocket API, MCP server
-  roastmcp              the command line: `roastmcp daemon | mcp | import | sim | aset`
+  roast-api             empty so far; meant for the API types shared by daemon and app
+  roastd                the daemon: session engine, HTTP/WebSocket API
+  roastmcp              the command line (`roastmcp --help`) and the MCP server (`roastmcp mcp`)
 app/                    desktop app: Vite + React + TypeScript, src-tauri/ (Tauri v2)
 machines/               machine profiles shipped with the app (community contributions welcome)
-fixtures/               sanitized real roast logs used by tests
 docs/                   documentation, ADRs, research
 ```
 
 ## The daemon
 
 - Started by the app (bundled as a sidecar binary, `roastmcp daemon`) or by
-  hand. One instance per user, enforced by a lock file in the data directory.
+  hand. The port keeps a second one from starting; the app uses the one that
+  runs.
 - Listens on `127.0.0.1` only. A random token is generated at start and written,
   together with the port and PID, to `daemon.json` in the data directory
-  (permissions `0600`). Every HTTP, WebSocket and MCP request needs the token.
-- Keeps running while a roast is active even if every client disconnects. When
-  idle (no roast, no clients) it exits after a configurable time.
+  (permissions `0600`). Every HTTP and WebSocket request needs the token.
+- Keeps running when every client disconnects.
+- `roastmcp daemon --demo` fills a data folder of its own with invented
+  coffees and roasts (`roastd::demo`) and connects to the simulator only.
 
 Data directory: `~/Library/Application Support/com.andreasbauer.roastmcp/` on
-macOS, the platform equivalents elsewhere (`directories` crate).
+macOS, the platform equivalents elsewhere (`dirs` crate).
 
 ### Session engine
 
@@ -129,9 +130,8 @@ trait RoasterDriver {
   environment temperature, burner, air…), command templates (`OT1,{}`), ranges
   and the safe state. A profile can be imported from an Artisan `.aset`.
 - **Transports** behind a trait: real serial port (`serialport` crate; Bluetooth
-  SPP appears as a serial port on macOS, Windows and Linux), an in-memory mock,
-  and a replay transport that plays back a recorded protocol transcript.
-  Tests never need hardware.
+  SPP appears as a serial port on macOS, Windows and Linux), Bluetooth direct
+  on macOS, and an in-memory mock. Tests never need hardware.
 - **Simulated driver** backed by the digital twin.
 
 Machine profiles live in `machines/` as TOML, one file per machine, and are the
@@ -168,21 +168,21 @@ kept beside it).
 
 ## API
 
-- HTTP JSON under `/api/v1/…`: status, machines, connect/disconnect, recording,
+- HTTP JSON under `/api/…` ([list](api.md)): status, machines, connect/disconnect, recording,
   events, commands, emergency stop, presence, autopilot, and CRUD for archive,
   profiles, experiments, inventory, cupping, maintenance, settings.
-- WebSocket `/api/v1/live`: samples, events, alarms, state changes, command
+- WebSocket `/api/ws`: samples, events, alarms, state changes, command
   results.
-- Types are defined once in `roast-api` and exported to TypeScript (`ts-rs`)
-  for the app.
+- The app's TypeScript types are written by hand in `app/src/api/types.ts`.
 
 ## MCP
 
-Served by the daemon over Streamable HTTP at `/mcp` (token required) using the
-official Rust SDK (`rmcp`). `roastmcp mcp` is a stdio bridge for clients that
-only speak stdio (Claude Desktop) ([ADR 0005](adr/0005-mcp-first.md)).
+`roastmcp mcp` is the MCP server ([ADR 0005](adr/0005-mcp-first.md)): it
+speaks JSON-RPC over stdio with the client that starts it and forwards every
+tool to the running daemon's HTTP API, so the safety layer applies to all of
+them. There is no MCP over HTTP.
 
-Initial tools:
+Tools:
 
 | Tool | Purpose |
 |---|---|
@@ -317,7 +317,7 @@ roast runs, `engine::forecast` follows it and shows the next minutes and the
 window for DROP. The twin only predicts; it never commands an
 actuator.
 
-The **3D view** (three.js through React Three Fiber) is driven by the same data,
+The planned **3D view** is to be driven by the same data,
 live or simulated: drum rotation from drum speed, bean colour from bean
 temperature and development, heater glow from burner, airflow from air.
 
@@ -361,7 +361,7 @@ against when it was marked.
 ## Desktop app
 
 Tauri v2 with Vite, React, TypeScript, Tailwind CSS and shadcn/ui; uPlot for the
-live curves; React Three Fiber for 3D; i18next for English and German; TanStack
+live curves; i18next for English and German; TanStack
 Query for API state. The app talks to the daemon directly over HTTP and
 WebSocket; its Rust side starts the daemon sidecar and hands the token to the
 web view.

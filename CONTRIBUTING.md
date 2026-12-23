@@ -17,15 +17,20 @@ held to a few extra rules on top of the usual ones.
 Most TC4-family roasters need no Rust at all:
 
 1. Create `machines/<vendor>-<model>.toml` (start from an existing profile, or
-   import your Artisan settings: `roastmcp aset import <file.aset>`).
-2. Record a protocol transcript of a short session (`roastmcp record`) and add
-   it under `fixtures/transcripts/`.
+   import your Artisan settings:
+   `roastmcp aset import <file.aset> --out machines/<vendor>-<model>.toml`).
+   The import lists every guess it made; check each one.
+2. Try the profile with a person at the machine and an empty drum, following
+   [docs/first-roast.md](docs/first-roast.md):
+   `roastmcp daemon --machine <file.toml> --serial <port>`.
 3. Fill in the safe state, limits and the link-loss test result
    ([test protocol](docs/safety.md#what-the-hardware-does-when-the-link-drops)).
 4. Open a pull request titled `feat(machines): <vendor> <model>`.
 
-You can also contribute sanitized roast logs of your machine
-(`roastmcp alog sanitize`), which improve import tests and twin calibration.
+You can also contribute roast logs of your machine, which help the import and
+the thermal model: `roastmcp alog sanitize <files> --out <folder>` writes
+copies without titles, bean names, notes, dates and ids, and lists the texts
+left in them for you to check.
 
 ## Development
 
