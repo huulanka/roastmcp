@@ -1,3 +1,20 @@
+# [1.34.0](https://github.com/huulanka/roastmcp/compare/v1.33.0...v1.34.0) (2026-12-23)
+
+
+### Bug Fixes
+
+* first crack's recipe steps take the place of the clock's ([#86](https://github.com/huulanka/roastmcp/issues/86)) ([b6eb1d1](https://github.com/huulanka/roastmcp/commit/b6eb1d188e07c12688b839edb33debbbb5454ff5))
+* releases carry the installers and the Homebrew cask installs ([#87](https://github.com/huulanka/roastmcp/issues/87)) ([cfd3059](https://github.com/huulanka/roastmcp/commit/cfd30593add116ca529225d322a2700d4b391120))
+* the bean cooling no longer cools the drum in the simulator ([#92](https://github.com/huulanka/roastmcp/issues/92)) ([07cdba6](https://github.com/huulanka/roastmcp/commit/07cdba6e11fc4dc3689a621be2188c1adfafa0a2))
+* the emergency stop stays in view while an AI has control ([#93](https://github.com/huulanka/roastmcp/issues/93)) ([141bab4](https://github.com/huulanka/roastmcp/commit/141bab4c34bfff11226feccc32e936ba0c7d3de0))
+
+
+### Features
+
+* a demo mode with invented coffees and roasts ([#95](https://github.com/huulanka/roastmcp/issues/95)) ([9b78c9e](https://github.com/huulanka/roastmcp/commit/9b78c9e8b42a9881bf10971fe58431888af84f46))
+* a heard crack asks the person before anything follows ([#89](https://github.com/huulanka/roastmcp/issues/89)) ([eee2e6d](https://github.com/huulanka/roastmcp/commit/eee2e6d57a57c383d6de32c7d0c7d9ee9b73f7dc))
+* the digital twin learns from your roasts, and shows how well ([#94](https://github.com/huulanka/roastmcp/issues/94)) ([e581fba](https://github.com/huulanka/roastmcp/commit/e581fbac227ee230da16398046150c55f48505b7))
+
 # [1.33.0](https://github.com/huulanka/roastmcp/compare/v1.32.1...v1.33.0) (2026-12-12)
 
 
