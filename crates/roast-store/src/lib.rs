@@ -593,6 +593,20 @@ impl Store {
         )
     }
 
+    /// Changes whenever a roast is saved, changed or deleted: how many there
+    /// are and when one was last written.
+    ///
+    /// # Errors
+    ///
+    /// Fails on a database error.
+    pub fn roasts_stamp(&self) -> Result<(u32, String)> {
+        Ok(self.conn().query_row(
+            "SELECT count(*), coalesce(max(updated_at), '') FROM roasts",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    }
+
     /// How many roasts on a real machine were recorded after `after`; with
     /// `machine`, only those on that machine. Simulator roasts never count.
     ///

@@ -20,6 +20,7 @@ import type {
   LotDetails,
   MaintenanceLogEntry,
   MaintenanceTask,
+  Preview,
   ProfileDetail,
   ProfileInfo,
   ProfileSummary,
@@ -242,6 +243,12 @@ export const api = {
       "GET",
       `/api/profile-versions/${encodeURIComponent(id)}`,
     ),
+  previewRecipe: (body: {
+    target: ProfileTarget;
+    batch_g?: number;
+    machine?: string;
+    lot_id?: string;
+  }) => request<Preview>("POST", "/api/twin/preview", body),
   addProfileVersion: (id: string, body: { target: ProfileTarget; change_note?: string }) =>
     request<ProfileDetail>("POST", `/api/profiles/${encodeURIComponent(id)}/versions`, body),
   patchProfile: (

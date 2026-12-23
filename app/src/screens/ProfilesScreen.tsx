@@ -19,6 +19,7 @@ import {
   ExperimentList,
   NewExperimentDialog,
 } from "@/components/Experiments.tsx";
+import { PreviewFigures } from "@/components/RecipePreview.tsx";
 import { RoastChart } from "@/components/RoastChart.tsx";
 import { Segmented } from "@/components/TopBar.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -41,6 +42,7 @@ import {
 import type { ChartData, ChartMarker } from "@/lib/chartData.ts";
 import { sortExperiments } from "@/lib/experiment.ts";
 import { isComplete, parseNumber } from "@/lib/plan.ts";
+import { heatChange } from "@/lib/preview.ts";
 import {
   type CurvePoint,
   type Milestones,
@@ -62,6 +64,7 @@ import {
 } from "@/lib/profile.ts";
 import { formatClock, formatNumber } from "@/lib/units.ts";
 import { cn } from "@/lib/utils.ts";
+import { useRecipePreview } from "@/state/preview.ts";
 import { toast } from "@/state/toasts.ts";
 
 function errText(e: unknown): string {
@@ -445,6 +448,22 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
     (JSON.stringify(milestones) !== JSON.stringify(base?.milestones) ||
       JSON.stringify(recipe) !== JSON.stringify(sortActions(version.target.actions)));
 
+  // Unsaved changes are compared with the version they start from, a stored
+  // version with the one before it.
+  const against = dirty
+    ? version
+    : (detail?.versions.find((v) => v.version < (version?.version ?? 0)) ?? null);
+  const target = useMemo(
+    () => (milestones && curve.length && !problem ? toTarget(curve, milestones, recipe) : null),
+    [curve, milestones, recipe, problem],
+  );
+  const preview = useRecipePreview(detail, target, against?.target ?? null);
+  const heat = useMemo(() => {
+    if (!against || !milestones) return null;
+    const old = fromTarget(against.target);
+    return heatChange({ curve, milestones, recipe }, { ...old, recipe: against.target.actions });
+  }, [against, curve, milestones, recipe]);
+
   if (!detail || !version || !milestones || !chart)
     return <p className="p-card text-[15px] text-muted-foreground">{t("Loading…")}</p>;
 
@@ -534,9 +553,15 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
           markers={chart.markers}
           minSpanS={Math.max(720, milestones.drop.t + 30)}
           actuators
+          forecast={preview.now?.points}
           label={t("Target curve of {{name}}", { name: detail.name })}
         />
       </div>
+      <PreviewFigures
+        state={preview}
+        milestones={milestones}
+        against={against && { version: against.version, heat }}
+      />
 
       <div className="grid shrink-0 grid-cols-1 gap-6 border-t border-border pt-3 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <section aria-label={t("Milestones")} className="flex flex-col gap-2">
@@ -627,7 +652,7 @@ function Editor({ id, onChanged }: { id: string; onChanged: () => void }) {
             {recipe.map((s, i) => (
               <li
                 key={i}
-                className="grid grid-cols-[9.5rem_4.75rem_minmax(0,7rem)_5.5rem_auto] items-center gap-2"
+                className="grid grid-cols-[minmax(0,9rem)_4.5rem_6.75rem_5rem_auto] items-center gap-2"
               >
                 <Select
                   value={stepRef(s.trigger)}

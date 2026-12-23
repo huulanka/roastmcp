@@ -944,4 +944,23 @@ export const de: Record<string, string> = {
   "The roast keeps the times of the pops, a level a second and, as you chose, its sound.":
     "Die Röstung behält die Zeitpunkte der Knacks, einen Pegel je Sekunde und, wie gewählt, ihren Ton.",
   "Above the fan": "Über dem Lüfter",
+  "Working out what this recipe will do…": "Rechnet aus, was dieses Rezept bewirkt …",
+  "No preview: {{why}}": "Keine Vorschau: {{why}}",
+  "Expected with this recipe": "Erwartet mit diesem Rezept",
+  "learned from {{n}} roasts": "gelernt aus {{n}} Röstungen",
+  "learned from {{n}} roasts, {{k}} of them with this coffee":
+    "gelernt aus {{n}} Röstungen, {{k}} davon mit diesem Kaffee",
+  "not enough roasts yet, so without a range": "noch zu wenige Röstungen, daher ohne Spanne",
+  "Expected at {{time}}": "Bei {{time}} erwartet",
+  "{{low}}–{{high}} °C, plan {{plan}}": "{{low}}–{{high}} °C, Plan {{plan}}",
+  "plan {{plan}}": "Plan {{plan}}",
+  "{{bt}}, first crack in the plan": "{{bt}}, 1. Crack im Plan",
+  "not reached": "nicht erreicht",
+  "Compared with v{{n}}": "Gegenüber v{{n}}",
+  "same at drop": "gleich beim Drop",
+  "{{d}} °C hotter": "{{d}} °C heißer",
+  "{{d}} °C cooler": "{{d}} °C kühler",
+  "more heat from {{time}}": "mehr Hitze ab {{time}}",
+  "less heat from {{time}}": "weniger Hitze ab {{time}}",
+  "same burner steps": "gleiche Brennerschritte",
 };

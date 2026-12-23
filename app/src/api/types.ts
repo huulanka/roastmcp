@@ -174,6 +174,25 @@ export interface ProfileTarget {
   };
   tolerance?: { bt_c: number; ror_c_per_min?: number | null };
 }
+/** One moment of a preview; 80 % of the roasts were between low and high. */
+export interface PreviewPoint {
+  t: number;
+  bt: number;
+  low?: number;
+  high?: number;
+}
+/** What a recipe is expected to do (ADR 0025). */
+export interface Preview {
+  /** False: too few roasts yet, built-in values and no range. */
+  calibrated: boolean;
+  roasts: number;
+  lot_roasts: number;
+  points: PreviewPoint[];
+  dry_end_s: number | null;
+  /** When the plan's first crack temperature is expected. */
+  first_crack_s: number | null;
+  drop: PreviewPoint;
+}
 export interface ProfileVersion {
   id: string;
   profile_id: string;

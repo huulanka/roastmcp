@@ -193,6 +193,7 @@ Initial tools:
 | `set_burner` / `set_air` / `set_drum` / `set_filter` / `set_cooling` | Actuator changes through the safety layer, with a reason |
 | `emergency_stop` | Immediate safe state |
 | `list_roasts` / `get_roast` / `compare_roasts` | Archive access and analysis |
+| `simulate_recipe` | What a plan's recipe is expected to do on this roaster, with its range; saves nothing |
 | `list_profiles` / `get_profile` / `create_profile` / `add_profile_version` | Profile development: milestones, recipe, a new version per change |
 | `set_reference` | A roast or a profile as the plan line; `get_status` then shows the deviation and the next recipe step |
 | `get_consistency` | The spread of the figures and curves over the roasts of a lot, a profile or a chosen set |
@@ -303,15 +304,17 @@ losses to ambient, moisture evaporation during drying, the exothermic phase
 around first crack and a first-order probe lag
 ([ADR 0025](adr/0025-one-thermal-model-for-simulator-and-twin.md)). It is one
 pure step function, `(parameters, state, inputs, dt) → state`, without a clock
-or I/O. Inputs are burner, air, bean cooling and batch weight. The default
+or I/O. Inputs are burner, air and batch weight. The default
 parameters are the Cubean+ fit
 ([research/simulator-calibration.md](research/simulator-calibration.md)).
 
 The simulated driver runs on this model today and adds a clock with a speed
-factor, actuators, events and probe noise. Planned on the same model:
-parameters fitted per machine from recorded roasts with small corrections per
-green coffee lot, a preview of a recipe, and a forecast of the running roast.
-The twin only predicts; it never commands an actuator.
+factor, actuators, events and probe noise. `roastd::twin` fits the same model
+to the machine's recorded roasts, with small corrections per green coffee lot,
+and previews a recipe with the range its errors on left-out roasts give
+(Profile tab, `POST /api/twin/preview`, `simulate_recipe`). A forecast of the
+running roast is planned. The twin only predicts; it never commands an
+actuator.
 
 The **3D view** (three.js through React Three Fiber) is driven by the same data,
 live or simulated: drum rotation from drum speed, bean colour from bean

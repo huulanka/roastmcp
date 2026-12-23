@@ -35,6 +35,8 @@ pub struct Outcome {
     /// Before the roast, from its burner and air alone: RMS error of the
     /// curve from two minutes after CHARGE on, °C.
     pub preview_rms_c: f64,
+    /// Before the roast: the error at each reading, (s since CHARGE, °C).
+    pub preview_c: Vec<(f64, f64)>,
     /// Before the roast: error at DROP, °C (positive: predicted too hot).
     pub preview_drop_c: f64,
     /// During the roast, from dry end on: errors per [`HORIZONS_S`], °C.
@@ -107,6 +109,7 @@ pub fn predict(calibration: &Calibration, roast: &Recording) -> Outcome {
     let mut outcome = Outcome {
         lot_roasts: 0,
         preview_rms_c: f64::NAN,
+        preview_c: Vec::new(),
         preview_drop_c: f64::NAN,
         ahead_c: Default::default(),
         drop_s: Vec::new(),
@@ -116,11 +119,16 @@ pub fn predict(calibration: &Calibration, roast: &Recording) -> Outcome {
     };
 
     let replay = calibration.replay(roast);
-    let late: Vec<f64> = replay
+    outcome.preview_c = replay
         .iter()
         .zip(readings)
-        .filter(|(_, r)| r.t >= 120.0)
-        .map(|(sim, r)| sim - r.bt)
+        .map(|(sim, r)| (r.t, sim - r.bt))
+        .collect();
+    let late: Vec<f64> = outcome
+        .preview_c
+        .iter()
+        .filter(|(t, _)| *t >= 120.0)
+        .map(|(_, e)| *e)
         .collect();
     outcome.preview_rms_c = rms(&late);
     outcome.preview_drop_c = late.last().copied().unwrap_or(f64::NAN);

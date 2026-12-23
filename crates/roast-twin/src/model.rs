@@ -51,6 +51,17 @@ pub struct ThermalParams {
     pub probe_tau_s: f64,
 }
 
+impl ThermalParams {
+    /// The burner that holds the empty drum at this temperature, percent.
+    #[must_use]
+    pub fn holding_burner(&self, drum_c: f64, air: f64) -> f64 {
+        let loss = self.loss_w
+            * (1.0 + self.air_loss * air / 100.0)
+            * (drum_c - self.ambient_c).max(0.0).powf(self.loss_exponent);
+        (loss / self.heater_w * 100.0).clamp(0.0, 100.0)
+    }
+}
+
 impl Default for ThermalParams {
     fn default() -> Self {
         ThermalParams {
@@ -294,6 +305,21 @@ mod tests {
         let params = ThermalParams::default();
         let cold = ThermalState::cold(&params);
         assert_eq!(advance(&params, cold, &inputs(0.0, 50.0, 0.0), 600.0), cold);
+    }
+
+    #[test]
+    fn the_holding_burner_holds() {
+        let params = ThermalParams::default();
+        let hot = ThermalState {
+            drum_c: 200.0,
+            probe_c: 200.0,
+            ..ThermalState::cold(&params)
+        };
+        let burner = params.holding_burner(200.0, 20.0);
+        // Measured on the Cubean+: 38 %.
+        assert!((burner - 38.0).abs() < 1.0, "{burner}");
+        let later = advance(&params, hot, &inputs(burner, 20.0, 0.0), 300.0);
+        assert!((later.probe_c - 200.0).abs() < 0.1);
     }
 
     #[test]
